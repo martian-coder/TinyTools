@@ -119,9 +119,18 @@ if ($TunnelUrl) {
     Set-Clipboard -Value $Endpoint
     Write-Host "Alexa skill endpoint (copied to clipboard):" -ForegroundColor Green
     Write-Host "  $Endpoint" -ForegroundColor Yellow
-    Write-Host "Paste it in developer.amazon.com > your skill > Build > Endpoint > HTTPS > Default Region,"
-    Write-Host "choose 'My development endpoint is a sub-domain of a domain that has a wildcard certificate', then Save."
-    Write-Host "(This address changes every time you run start.ps1. See README for a permanent one.)"
+    $AutoUpdated = $false
+    if (& $Py config.py LWA_REFRESH_TOKEN) {
+        Write-Host "Updating the Alexa skill's endpoint..." -ForegroundColor Cyan
+        & $Py alexa_api.py update-endpoint $Endpoint
+        $AutoUpdated = ($LASTEXITCODE -eq 0)
+    }
+    if (-not $AutoUpdated) {
+        Write-Host "Paste it in developer.amazon.com > your skill > Build > Endpoint > HTTPS > Default Region,"
+        Write-Host "choose 'My development endpoint is a sub-domain of a domain that has a wildcard certificate', then Save."
+        Write-Host "(This address changes on every start. To have it updated automatically, run once:"
+        Write-Host "   .venv\Scripts\python.exe alexa_api.py login     - see README 'Automatic endpoint')"
+    }
 } else {
     Write-Host "Tunnel did not start. Log: $TunnelLog" -ForegroundColor Red
 }

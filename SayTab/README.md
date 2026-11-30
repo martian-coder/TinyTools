@@ -66,6 +66,19 @@ The script:
 6. **Test** tab → set "Skill testing is enabled in" to **Development**. Type `ask my browser to play lofi beats` to try it.
    It now also works on every Echo signed in to your account.
 
+### Automatic endpoint (optional, once)
+
+The tunnel address changes on every start. Let `start.ps1` update the skill for you:
+
+1. Open <https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html> → **Create a New Security Profile**
+   (name `SayTab`, any description, privacy URL `https://example.com/privacy`) → **Save**.
+2. On that profile: **Web Settings** → **Edit** → **Allowed Return URLs**: `http://127.0.0.1:9090/cb` → **Save**.
+3. In PowerShell, in the `SayTab` folder: `.venv\Scripts\python.exe alexa_api.py login`
+   and paste the profile's **Client ID** and **Client Secret** when asked. Your browser opens Amazon's consent
+   page; click **Allow**. A refresh token is saved in `.env` (git-ignored).
+
+From then on `start.ps1` prints "Alexa endpoint updated automatically." and there is nothing to paste.
+
 ### 3. Talk to it
 
 > "Alexa, ask my browser to play Tum Hi Ho"
@@ -97,5 +110,6 @@ curl.exe -X POST http://127.0.0.1:5005/command -d "play kesariya"
 | `brain.py` | Claude or Gemini tool call (sentence + open tabs → actions) and the no-key fallback parser |
 | `browser.py` | Chrome control over DevTools (play, media keys, tabs, navigation) |
 | `config.py` | `.env` loading/creation |
+| `alexa_api.py` | One-time Amazon sign-in and automatic endpoint update (Alexa Skill Management API) |
 | `skill/interaction-model.json` | Paste into the Alexa console |
 | `start.ps1` | One-command Windows launcher with the tunnel |
