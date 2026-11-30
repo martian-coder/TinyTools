@@ -17,6 +17,8 @@ import anthropic
 
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+# Tried when the main model is overloaded (HTTP 429/500/503), which happens at busy times.
+GEMINI_FALLBACK_MODEL = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-flash-lite-latest")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 # Server-side refusal fallback is offered on these models.
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5"}
@@ -166,18 +168,25 @@ def gemini_plan(key: str, command: str, tabs: list[dict]) -> list[tuple[str, dic
         "tools": _gemini_tools(),
         "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
     }
-    req = urllib.request.Request(
-        GEMINI_URL.format(model=GEMINI_MODEL),
-        data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=12) as r:
-            data = json.load(r)
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:300]
-        raise RuntimeError(f"Gemini HTTP {e.code}: {detail}") from None
+    models = [m for m in dict.fromkeys([GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) if m]
+    data = None
+    for i, model in enumerate(models):
+        req = urllib.request.Request(
+            GEMINI_URL.format(model=model),
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            detail = " ".join(e.read().decode("utf-8", "replace").split())[:200]
+            if e.code in (429, 500, 503) and i + 1 < len(models):
+                print(f"[brain] {model} busy (HTTP {e.code}); trying {models[i + 1]}")
+                continue
+            raise RuntimeError(f"Gemini HTTP {e.code} ({model}): {detail}") from None
 
     candidates = data.get("candidates") or []
     parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
