@@ -78,7 +78,7 @@ def plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
         return rule_plan(command, tabs)
     try:
         return claude_plan(client, command, tabs)
-    except anthropic.APIError as e:
+    except Exception as e:  # API errors, timeouts, SDK/param mismatches
         print(f"[brain] Claude call failed ({type(e).__name__}: {e}); using rule parser")
         return rule_plan(command, tabs)
 

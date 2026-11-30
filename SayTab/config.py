@@ -47,6 +47,8 @@ if __name__ == "__main__":
 
     if len(sys.argv) == 4 and sys.argv[1] == "set":
         set_value(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "set":  # value on stdin (keeps secrets off the command line)
+        set_value(sys.argv[2], sys.stdin.readline().strip())
     else:
         load_env()
         key = sys.argv[1] if len(sys.argv) > 1 else "ENDPOINT_SECRET"

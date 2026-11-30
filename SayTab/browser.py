@@ -57,6 +57,25 @@ SITE_SHORTCUTS = {
 # JS helpers evaluated inside pages.
 JS_HAS_PLAYING = "() => [...document.querySelectorAll('video,audio')].some(m => !m.paused && !m.ended)"
 JS_HAS_MEDIA = "() => document.querySelectorAll('video,audio').length > 0"
+# First real video on a YouTube results page. Works with both the older
+# ytd-video-renderer layout and the newer yt-lockup-view-model one, and skips
+# ads, Shorts shelves and hidden templates.
+JS_FIRST_YT_VIDEO = """() => {
+  const skip = 'ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-promoted-video-renderer,'
+    + ' ytd-promoted-sparkles-web-renderer, ytd-reel-shelf-renderer, ytd-shelf-renderer[is-shorts],'
+    + ' ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, grid-shelf-view-model';
+  const root = document.querySelector('ytd-search') || document;
+  for (const a of root.querySelectorAll('a[href*="/watch?v="]')) {
+    if (a.closest(skip)) continue;
+    const r = a.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const box = a.closest('ytd-video-renderer, yt-lockup-view-model') || a.parentElement;
+    const t = box && box.querySelector('#video-title, a.yt-lockup-metadata-view-model__title, h3 a, h3');
+    const title = (a.getAttribute('title') || (t && (t.getAttribute('title') || t.textContent)) || '').trim();
+    return {href: a.getAttribute('href'), title};
+  }
+  return null;
+}"""
 JS_MEDIA = """(action) => {
   const all = [...document.querySelectorAll('video,audio')];
   if (!all.length) return 'no-media';
@@ -131,6 +150,13 @@ def launch_chrome() -> None:
         "--autoplay-policy=no-user-gesture-required",
         "--no-first-run",
         "--no-default-browser-check",
+        # Keep the page lifecycle normal when the window is covered or minimized
+        # (Windows occlusion detection otherwise marks every tab hidden and
+        # throttles playback).
+        "--disable-features=CalculateNativeWinOcclusion",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disable-background-timer-throttling",
     ]
     if os.environ.get("CHROME_HEADLESS") == "1":
         args += ["--headless=new", "--no-sandbox", "--mute-audio"]
@@ -150,6 +176,7 @@ class BrowserController:
         self._pw = None
         self._browser = None
         self.last_media_page: Page | None = None
+        self.last_shown: Page | None = None  # tab SayTab last brought to the front
 
     # ---------- threading plumbing ----------
     def run(self, fn, *args, **kwargs) -> Future:
@@ -181,14 +208,24 @@ class BrowserController:
         return [p for p in self._context().pages if not p.url.startswith("devtools://")]
 
     def active_page(self) -> Page:
+        """The tab in front. Chrome reports only the selected tab as visible, but a
+        covered/minimized window (or headless) makes that ambiguous, so fall back
+        to the tab SayTab itself showed last."""
         pages = self.pages()
+        if not pages:
+            return self._context().new_page()
+        visible = []
         for p in pages:
             try:
                 if p.evaluate("document.visibilityState") == "visible":
-                    return p
+                    visible.append(p)
             except Exception:
                 pass
-        return pages[-1] if pages else self._context().new_page()
+        if len(visible) == 1:
+            return visible[0]
+        if self.last_shown in (visible or pages):
+            return self.last_shown
+        return (visible or pages)[-1]
 
     def tabs(self) -> list[dict]:
         out = []
@@ -203,26 +240,28 @@ class BrowserController:
 
     def _show(self, page: Page) -> None:
         page.bring_to_front()
+        self.last_shown = page
 
     def _reuse_or_new(self, host_part: str) -> Page:
         for p in self.pages():
             if host_part in p.url:
                 return p
+        return self._blank_or_new()
+
+    def _blank_or_new(self) -> Page:
         active = self.active_page()
-        if active.url in ("about:blank", "chrome://newtab/", "chrome://new-tab-page/"):
-            return active
-        return self._context().new_page()
+        return active if _is_blank(active.url) else self._context().new_page()
 
     # ---------- actions ----------
     def open_url(self, url: str, new_tab: bool = True) -> str:
         url = resolve_url(url)
-        page = self._context().new_page() if new_tab else self.active_page()
+        page = self._blank_or_new() if new_tab else self.active_page()
         page.goto(url, wait_until="domcontentloaded")
         self._show(page)
         return f"Opened {page.title() or url}."
 
     def web_search(self, query: str) -> str:
-        page = self._context().new_page()
+        page = self._blank_or_new()
         page.goto("https://www.google.com/search?q=" + urllib.parse.quote_plus(query), wait_until="domcontentloaded")
         self._show(page)
         return f"Searching for {query}."
@@ -238,16 +277,18 @@ class BrowserController:
         page = self._reuse_or_new("youtube.com")
         page.goto(YOUTUBE + "/results?search_query=" + urllib.parse.quote_plus(query),
                   wait_until="domcontentloaded")
-        link = page.locator("ytd-video-renderer a#video-title, a#video-title-link").first
-        link.wait_for(timeout=15000)
-        href = link.get_attribute("href") or ""
-        title = (link.get_attribute("title") or link.inner_text() or query).strip()
+        self._show(page)
+        found = page.wait_for_function(JS_FIRST_YT_VIDEO, timeout=15000).json_value()
+        href = found["href"]
+        title = " ".join((found.get("title") or "").split()) or query
         self._pause_others(except_page=page)
         page.goto(urllib.parse.urljoin(YOUTUBE, href), wait_until="domcontentloaded")
         self._show(page)
         try:  # nudge playback in case autoplay was blocked
-            page.wait_for_selector("video", timeout=8000)
-            page.evaluate("() => { const v = document.querySelector('video'); if (v && v.paused) v.play(); }")
+            page.wait_for_function(
+                "() => { const v = document.querySelector('video.html5-main-video, #movie_player video, video');"
+                " if (!v) return false; if (v.paused) v.play().catch(() => {}); return !v.paused; }",
+                timeout=8000, polling=500)
         except Exception:
             pass
         self.last_media_page = page
@@ -395,6 +436,10 @@ class BrowserController:
         elif action == "top":
             page.evaluate("window.scrollTo(0, 0)")
         return "Done."
+
+
+def _is_blank(url: str) -> bool:
+    return url in ("about:blank", "chrome://newtab/", "chrome://new-tab-page/", "")
 
 
 def resolve_url(target: str) -> str:

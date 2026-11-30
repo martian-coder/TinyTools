@@ -10,22 +10,44 @@ function Refresh-Path {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
 
+function Find-Python {
+    # "python" under WindowsApps is the Microsoft Store stub, not a real Python.
+    if (Get-Command py -ErrorAction SilentlyContinue) { return "py" }
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -notlike "*\WindowsApps\*") { return $cmd.Source }
+    return $null
+}
+
 # 1. Python virtual environment + packages
+$env:PYTHONUTF8 = "1"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
+    $Base = Find-Python
+    if (-not $Base) {
+        Write-Host "Python 3 not found. Installing it with winget..." -ForegroundColor Cyan
+        winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
+        Refresh-Path
+        $Base = Find-Python
+        if (-not $Base) { throw "Python install finished but Python is not on PATH. Open a new PowerShell window and run start.ps1 again." }
+    }
     Write-Host "Creating Python environment..." -ForegroundColor Cyan
-    if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 -m venv .venv }
-    elseif (Get-Command python -ErrorAction SilentlyContinue) { & python -m venv .venv }
-    else { throw "Python 3 not found. Install it with:  winget install Python.Python.3.12" }
+    if ($Base -eq "py") { & py -3 -m venv .venv } else { & $Base -m venv .venv }
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the Python environment (.venv)." }
 }
 $Py = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+Write-Host "Installing/updating packages..." -ForegroundColor Cyan
 & $Py -m pip install -q --disable-pip-version-check -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw "pip install failed (see the messages above)." }
 
 # 2. Settings (.env is created on first run with a random endpoint secret)
 & $Py config.py | Out-Null
 if (-not (& $Py config.py ANTHROPIC_API_KEY)) {
     $secure = Read-Host "Paste your Anthropic API key (Enter to skip; simple commands still work)" -AsSecureString
-    $key = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-    if ($key) { & $Py config.py set ANTHROPIC_API_KEY $key }
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $key = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    # Piped through stdin so the key never shows up in a process command line.
+    if ($key) { $key.Trim() | & $Py config.py set ANTHROPIC_API_KEY; Write-Host "Saved to .env" -ForegroundColor Green }
+    Remove-Variable key
 }
 $Secret = & $Py config.py ENDPOINT_SECRET
 
@@ -35,13 +57,19 @@ if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
     winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements | Out-Null
     Refresh-Path
 }
+$Cloudflared = Get-Command cloudflared -ErrorAction SilentlyContinue
 $TunnelLog = Join-Path $env:TEMP "saytab-tunnel.log"
 Remove-Item $TunnelLog -ErrorAction SilentlyContinue
-$Tunnel = Start-Process cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" `
-    -RedirectStandardError $TunnelLog -WindowStyle Hidden -PassThru
+$Tunnel = $null
+if ($Cloudflared) {
+    $Tunnel = Start-Process $Cloudflared.Source -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" `
+        -RedirectStandardError $TunnelLog -WindowStyle Hidden -PassThru
+} else {
+    Write-Host "cloudflared is not installed (winget failed?). Local testing still works; Alexa can't reach this PC." -ForegroundColor Red
+}
 
 $TunnelUrl = $null
-for ($i = 0; $i -lt 60 -and -not $TunnelUrl; $i++) {
+for ($i = 0; $Tunnel -and $i -lt 60 -and -not $TunnelUrl; $i++) {
     Start-Sleep -Milliseconds 500
     if (Test-Path $TunnelLog) {
         $m = Select-String -Path $TunnelLog -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" | Select-Object -First 1

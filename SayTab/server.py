@@ -18,6 +18,11 @@ from datetime import datetime, timezone
 from config import load_env
 
 load_env()
+for _stream in (sys.stdout, sys.stderr):  # song titles in any script; never crash on a cp1252 console
+    try:
+        _stream.reconfigure(errors="replace")
+    except Exception:
+        pass
 
 from flask import Flask, abort, jsonify, request  # noqa: E402
 
