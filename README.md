@@ -24,6 +24,7 @@ Inspired by [Scott Hanselman's TinyToolTown](https://tinytooltown.com) — _"Vib
 | [**Olus**](./Olus/) | A featherweight browser — real Chromium via WebView2, never-lose-your-tabs sessions, Tor/proxy region routing, switchable search engine | Rust / Tauri 2 | Windows |
 | [**Strenes**](./Strenes/) | WhatsApp-style AI message filter PWA — recipient controls moderation with on-device AI (Gemini Nano), zero cloud, smart folders, blur-to-reveal UI. 4 themes, installable. | React 19 + Vite + TS | Any browser (PWA) |
 | [**MeetingCopilot**](./MeetingCopilot/) | On-screen AI copilot — listens to meeting audio, transcribes with local Whisper (any language → English), streams reply suggestions with Claude in a transparent overlay | Node.js / Electron | Windows / macOS / Linux / Android |
+| [**AlexaBrowser**](./AlexaBrowser/) | "Alexa, ask my browser to play…" — voice-control Chrome on your PC through any Echo. Claude turns speech into tab, search and media actions | Python 3 | Windows / macOS / Linux |
 
 ---
 

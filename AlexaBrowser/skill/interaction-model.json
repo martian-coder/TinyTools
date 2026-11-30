@@ -1,0 +1,76 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "my browser",
+      "intents": [
+        {
+          "name": "PlayIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": ["play {query}", "put on {query}", "start playing {query}", "i want to hear {query}", "i want to watch {query}"]
+        },
+        {
+          "name": "OpenIntent",
+          "slots": [{ "name": "target", "type": "AMAZON.SearchQuery" }],
+          "samples": ["open {target}", "go to {target}", "launch {target}", "show me {target}", "take me to {target}"]
+        },
+        {
+          "name": "SwitchIntent",
+          "slots": [{ "name": "target", "type": "AMAZON.SearchQuery" }],
+          "samples": ["switch to {target}", "change to {target}", "jump to {target}", "go to the tab {target}", "switch tab to {target}"]
+        },
+        {
+          "name": "CloseIntent",
+          "slots": [{ "name": "target", "type": "AMAZON.SearchQuery" }],
+          "samples": ["close {target}", "close the tab {target}", "close this tab", "close the tab", "close tab"]
+        },
+        {
+          "name": "SearchIntent",
+          "slots": [{ "name": "query", "type": "AMAZON.SearchQuery" }],
+          "samples": ["search for {query}", "search {query}", "google {query}", "look up {query}", "find {query}"]
+        },
+        {
+          "name": "ControlIntent",
+          "slots": [{ "name": "action", "type": "BROWSER_ACTION" }],
+          "samples": ["{action}", "{action} please", "{action} the video", "{action} the music", "{action} the song"]
+        },
+        {
+          "name": "CommandIntent",
+          "slots": [{ "name": "command", "type": "AMAZON.SearchQuery" }],
+          "samples": ["please {command}", "can you {command}", "i want to {command}", "could you {command}"]
+        },
+        { "name": "AMAZON.PauseIntent", "samples": ["pause", "pause it", "pause the music", "pause the video"] },
+        { "name": "AMAZON.ResumeIntent", "samples": ["resume", "continue", "unpause", "keep playing"] },
+        { "name": "AMAZON.NextIntent", "samples": ["next", "next song", "next video", "skip", "skip this"] },
+        { "name": "AMAZON.PreviousIntent", "samples": ["previous", "previous song", "go back a song"] },
+        { "name": "AMAZON.StartOverIntent", "samples": ["start over", "restart the song", "play from the beginning"] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": [
+        {
+          "name": "BROWSER_ACTION",
+          "values": [
+            { "id": "mute", "name": { "value": "mute", "synonyms": ["mute it", "silence"] } },
+            { "id": "unmute", "name": { "value": "unmute", "synonyms": ["unmute it", "sound on"] } },
+            { "id": "volume_up", "name": { "value": "volume up", "synonyms": ["louder", "turn it up", "increase the volume", "turn up"] } },
+            { "id": "volume_down", "name": { "value": "volume down", "synonyms": ["quieter", "turn it down", "lower the volume", "decrease the volume", "turn down"] } },
+            { "id": "fullscreen", "name": { "value": "full screen", "synonyms": ["fullscreen", "make it full screen", "go full screen"] } },
+            { "id": "exit_fullscreen", "name": { "value": "exit full screen", "synonyms": ["leave full screen", "exit fullscreen", "small screen"] } },
+            { "id": "skip_forward", "name": { "value": "skip ahead", "synonyms": ["fast forward", "forward ten seconds"] } },
+            { "id": "skip_back", "name": { "value": "rewind", "synonyms": ["back ten seconds", "rewind a bit"] } },
+            { "id": "back", "name": { "value": "go back", "synonyms": ["back", "previous page"] } },
+            { "id": "forward", "name": { "value": "go forward", "synonyms": ["forward", "next page"] } },
+            { "id": "reload", "name": { "value": "reload", "synonyms": ["refresh", "refresh the page", "reload the page"] } },
+            { "id": "scroll_down", "name": { "value": "scroll down", "synonyms": ["page down", "scroll"] } },
+            { "id": "scroll_up", "name": { "value": "scroll up", "synonyms": ["page up"] } },
+            { "id": "top", "name": { "value": "scroll to top", "synonyms": ["go to top", "back to top"] } },
+            { "id": "new_tab", "name": { "value": "new tab", "synonyms": ["open a new tab", "open new tab"] } }
+          ]
+        }
+      ]
+    }
+  }
+}
