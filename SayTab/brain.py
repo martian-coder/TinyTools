@@ -27,7 +27,11 @@ fix obvious misspellings of song, artist and site names. \
 Play songs and videos on YouTube unless the user names Spotify or YouTube Music. \
 For "open X", prefer switching to an already open tab that matches X; otherwise open it. \
 Use tab indexes from the provided tab list. \
-If the request is not something the tools can do, call say() with a one-sentence reply."""
+Alexa reads your say() text out loud, so ALWAYS finish with exactly one say() call: one short, \
+warm, natural sentence (under 20 words) like a friend helping out, e.g. "Sure, here's Kesariya by \
+Arijit Singh." or "Done, I've closed Gmail and opened GitHub for you." Mention the song or site in \
+plain words; never read out URLs, IDs, emojis or long video titles. For a question or small talk, \
+answer it briefly in say(). If the request is not something the tools can do, say so kindly."""
 
 
 def _tool(name, description, props, required):

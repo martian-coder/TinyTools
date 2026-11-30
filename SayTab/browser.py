@@ -258,7 +258,7 @@ class BrowserController:
         page = self._blank_or_new() if new_tab else self.active_page()
         page.goto(url, wait_until="domcontentloaded")
         self._show(page)
-        return f"Opened {page.title() or url}."
+        return f"Opened {_short_title(page.title()) or 'it'}."
 
     def web_search(self, query: str) -> str:
         page = self._blank_or_new()
@@ -280,7 +280,7 @@ class BrowserController:
         self._show(page)
         found = page.wait_for_function(JS_FIRST_YT_VIDEO, timeout=15000).json_value()
         href = found["href"]
-        title = " ".join((found.get("title") or "").split()) or query
+        title = _short_title(" ".join((found.get("title") or "").split())) or query
         self._pause_others(except_page=page)
         page.goto(urllib.parse.urljoin(YOUTUBE, href), wait_until="domcontentloaded")
         self._show(page)
@@ -402,7 +402,7 @@ class BrowserController:
         if not 0 <= index < len(pages):
             return "I couldn't find that tab."
         self._show(pages[index])
-        return f"Switched to {pages[index].title() or 'that tab'}."
+        return f"Switched to {_short_title(pages[index].title()) or 'that tab'}."
 
     def close_tab(self, index: int = -1) -> str:
         pages = self.pages()
@@ -413,7 +413,7 @@ class BrowserController:
         else:
             page.close()
             self._show(self.active_page())
-        return f"Closed {title or 'the tab'}."
+        return f"Closed {_short_title(title) or 'the tab'}."
 
     def new_tab(self) -> str:
         page = self._context().new_page()
@@ -436,6 +436,14 @@ class BrowserController:
         elif action == "top":
             page.evaluate("window.scrollTo(0, 0)")
         return "Done."
+
+
+def _short_title(title: str) -> str:
+    """'Kesariya - Brahmastra | Ranbir Kapoor | ... | 4K' -> 'Kesariya - Brahmastra'."""
+    title = title.removesuffix(" - YouTube").removesuffix(" - YouTube Music")
+    for sep in (" | ", " · ", " (", " [", " ft.", " feat."):
+        title = title.split(sep)[0]
+    return title.strip(" -|")
 
 
 def _is_blank(url: str) -> bool:

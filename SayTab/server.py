@@ -42,11 +42,16 @@ _pool = ThreadPoolExecutor(max_workers=4)
 
 # ---------------- core ----------------
 
+# Browser replies that mean "nothing happened" - speak these instead of the AI's upbeat line.
+_PROBLEM_MARKERS = ("nothing is playing", "couldn't", "i can only", "sorry", "make sure you're signed in")
+
+
 def run_actions(actions: list[tuple[str, dict]]) -> str:
-    replies = []
+    """Run the actions; the AI's say() line is what Alexa speaks unless something went wrong."""
+    replies, spoken, problems = [], [], []
     for name, args in actions:
         if name == "say":
-            replies.append(args.get("text", ""))
+            spoken.append(args.get("text", "").strip())
             continue
         fn = {
             "play": lambda b, a: b.play(a["query"], a.get("site", "youtube")),
@@ -59,10 +64,17 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
             "navigate": lambda b, a: b.navigate(a["action"]),
         }[name]
         try:
-            replies.append(browser.run(fn, args).result(timeout=40))
+            reply = browser.run(fn, args).result(timeout=40)
         except Exception as e:
             print(f"[cmd] {name} failed: {type(e).__name__}: {str(e).splitlines()[0]}", file=sys.stderr)
-            replies.append("Sorry, the browser couldn't do that. Check that the page loads.")
+            reply = "Sorry, the browser couldn't do that. Check that the page loads."
+        replies.append(reply)
+        if any(m in reply.lower() for m in _PROBLEM_MARKERS):
+            problems.append(reply)
+    if problems:
+        return " ".join(problems)
+    if any(spoken):
+        return " ".join(t for t in spoken if t)
     return " ".join(r for r in replies if r) or "Done."
 
 
@@ -82,7 +94,7 @@ def handle_with_deadline(command: str, deadline: float) -> str:
     try:
         return fut.result(timeout=deadline)
     except FutureTimeout:
-        return "On it."
+        return "On it, give me a second."
     except Exception as e:
         print(f"[cmd] error: {type(e).__name__}: {e}", file=sys.stderr)
         return "Sorry, something went wrong with the browser."
