@@ -8,6 +8,7 @@ Local test:            curl -X POST localhost:5005/command -d "play lofi beats"
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import sys
 import threading
@@ -150,6 +151,19 @@ CHAT_INTENTS = {
 }
 
 
+# Conversation starters ("I'm tired...", "yes, play it", "thanks!") each have their own intent
+# because Alexa's free-text slot drops the opening words; the intent name gives them back.
+TALK_STARTERS = ["i", "i'm", "i am", "i feel", "i think", "i was", "i have", "my", "it's", "it is", "that's", "that is", "this is", "you", "you're", "are you", "do you", "did you", "will you", "the", "a", "an", "and", "but", "so", "well", "okay", "ok", "yes", "yeah", "no", "nope", "hey", "hi", "hello", "thanks", "thank you", "good", "great", "nice", "cool", "wow", "maybe", "sure", "actually", "really", "oh", "hmm", "is", "are", "can i", "should i", "could i", "there's", "there is", "we", "let's talk", "remind me", "suggest", "recommend", "any", "more", "again", "another"]
+
+
+def _talk_intent_name(prefix: str) -> str:
+    return "Talk" + "".join(w.capitalize() for w in re.findall(r"[a-z]+", prefix)) + "Intent"
+
+
+TALK_INTENTS = {_talk_intent_name(w): w for w in TALK_STARTERS}
+CHAT_INTENTS.update(TALK_INTENTS)
+
+
 def intent_to_command(intent: dict) -> str | None:
     name = intent.get("name", "")
     slots = {k: (v.get("value") or "") for k, v in (intent.get("slots") or {}).items()}
@@ -178,7 +192,9 @@ def intent_to_command(intent: dict) -> str | None:
     if name == "CommandIntent":
         return slots.get("command", "")
     if name in CHAT_INTENTS:
-        return f"{CHAT_INTENTS[name]} {slots.get('question', '')}".strip()
+        return f"{CHAT_INTENTS[name]} {slots.get('question') or slots.get('text') or ''}".strip()
+    if name in ("AMAZON.YesIntent", "AMAZON.NoIntent"):
+        return "yes" if name == "AMAZON.YesIntent" else "no"
     return {
         "AMAZON.PauseIntent": "pause",
         "AMAZON.ResumeIntent": "resume",
@@ -226,8 +242,8 @@ def alexa(secret: str):
     rtype = req.get("type")
 
     if rtype == "LaunchRequest":
-        return jsonify(alexa_response("Browser ready. What should I do? Say stop when you're done.", end_session=False,
-                                      reprompt="Say something like, play lo-fi beats, or open Gmail."))
+        return jsonify(alexa_response("Hi! What's on your mind? Ask me anything, or tell me what to play.",
+                                      end_session=False, reprompt="I'm listening. Say stop when you're done."))
     if rtype == "SessionEndedRequest":
         return jsonify({"version": "1.0", "response": {}})
     if rtype != "IntentRequest":
@@ -245,8 +261,8 @@ def alexa(secret: str):
         handle_with_deadline("pause", 3)
         return jsonify(alexa_response("Stopped."))
     if name == "AMAZON.FallbackIntent":
-        return jsonify(alexa_response("Sorry, I didn't get that. Try, play, open, or switch to.", end_session=False,
-                                      reprompt="What should I do?"))
+        return jsonify(alexa_response("Sorry, I missed that. Could you say it another way?", end_session=False,
+                                      reprompt="I'm listening."))
 
     command = (intent_to_command(intent) or "").strip()
     if not command:
@@ -259,8 +275,9 @@ def alexa(secret: str):
         reply = f"About your last question: {late} {reply}"
     # Keep listening (chatbot style) after questions, and in conversation mode ("Alexa, open
     # my browser" makes later requests non-new). One-shot browser commands end right away.
-    if name in CHAT_INTENTS or not session.get("new", True) or (sess and sess.get("pending")):
-        return jsonify(alexa_response(reply, end_session=False, reprompt="Anything else?"))
+    if (name in CHAT_INTENTS or name in ("AMAZON.YesIntent", "AMAZON.NoIntent")
+            or not session.get("new", True) or (sess and sess.get("pending"))):
+        return jsonify(alexa_response(reply, end_session=False, reprompt="I'm still here. Anything else?"))
     return jsonify(alexa_response(reply))
 
 

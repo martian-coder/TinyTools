@@ -319,6 +319,774 @@
           ]
         },
         {
+          "name": "TalkIIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i {text}"
+          ]
+        },
+        {
+          "name": "TalkIMIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i'm {text}"
+          ]
+        },
+        {
+          "name": "TalkIAmIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i am {text}"
+          ]
+        },
+        {
+          "name": "TalkIFeelIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i feel {text}"
+          ]
+        },
+        {
+          "name": "TalkIThinkIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i think {text}"
+          ]
+        },
+        {
+          "name": "TalkIWasIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i was {text}"
+          ]
+        },
+        {
+          "name": "TalkIHaveIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i have {text}"
+          ]
+        },
+        {
+          "name": "TalkMyIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "my {text}"
+          ]
+        },
+        {
+          "name": "TalkItSIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "it's {text}"
+          ]
+        },
+        {
+          "name": "TalkItIsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "it is {text}"
+          ]
+        },
+        {
+          "name": "TalkThatSIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "that's {text}"
+          ]
+        },
+        {
+          "name": "TalkThatIsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "that is {text}"
+          ]
+        },
+        {
+          "name": "TalkThisIsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "this is {text}"
+          ]
+        },
+        {
+          "name": "TalkYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "you {text}"
+          ]
+        },
+        {
+          "name": "TalkYouReIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "you're {text}"
+          ]
+        },
+        {
+          "name": "TalkAreYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "are you {text}"
+          ]
+        },
+        {
+          "name": "TalkDoYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "do you {text}"
+          ]
+        },
+        {
+          "name": "TalkDidYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "did you {text}"
+          ]
+        },
+        {
+          "name": "TalkWillYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "will you {text}"
+          ]
+        },
+        {
+          "name": "TalkTheIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "the {text}"
+          ]
+        },
+        {
+          "name": "TalkAIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "a {text}"
+          ]
+        },
+        {
+          "name": "TalkAnIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "an {text}"
+          ]
+        },
+        {
+          "name": "TalkAndIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "and {text}"
+          ]
+        },
+        {
+          "name": "TalkButIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "but {text}"
+          ]
+        },
+        {
+          "name": "TalkSoIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "so {text}"
+          ]
+        },
+        {
+          "name": "TalkWellIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "well {text}"
+          ]
+        },
+        {
+          "name": "TalkOkayIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "okay {text}"
+          ]
+        },
+        {
+          "name": "TalkOkIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ok {text}"
+          ]
+        },
+        {
+          "name": "TalkYesIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "yes {text}"
+          ]
+        },
+        {
+          "name": "TalkYeahIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "yeah {text}"
+          ]
+        },
+        {
+          "name": "TalkNoIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "no {text}"
+          ]
+        },
+        {
+          "name": "TalkNopeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "nope {text}"
+          ]
+        },
+        {
+          "name": "TalkHeyIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "hey {text}"
+          ]
+        },
+        {
+          "name": "TalkHiIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "hi {text}"
+          ]
+        },
+        {
+          "name": "TalkHelloIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "hello {text}"
+          ]
+        },
+        {
+          "name": "TalkThanksIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "thanks {text}"
+          ]
+        },
+        {
+          "name": "TalkThankYouIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "thank you {text}"
+          ]
+        },
+        {
+          "name": "TalkGoodIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "good {text}"
+          ]
+        },
+        {
+          "name": "TalkGreatIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "great {text}"
+          ]
+        },
+        {
+          "name": "TalkNiceIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "nice {text}"
+          ]
+        },
+        {
+          "name": "TalkCoolIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "cool {text}"
+          ]
+        },
+        {
+          "name": "TalkWowIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wow {text}"
+          ]
+        },
+        {
+          "name": "TalkMaybeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "maybe {text}"
+          ]
+        },
+        {
+          "name": "TalkSureIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "sure {text}"
+          ]
+        },
+        {
+          "name": "TalkActuallyIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "actually {text}"
+          ]
+        },
+        {
+          "name": "TalkReallyIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "really {text}"
+          ]
+        },
+        {
+          "name": "TalkOhIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "oh {text}"
+          ]
+        },
+        {
+          "name": "TalkHmmIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "hmm {text}"
+          ]
+        },
+        {
+          "name": "TalkIsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "is {text}"
+          ]
+        },
+        {
+          "name": "TalkAreIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "are {text}"
+          ]
+        },
+        {
+          "name": "TalkCanIIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "can i {text}"
+          ]
+        },
+        {
+          "name": "TalkShouldIIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "should i {text}"
+          ]
+        },
+        {
+          "name": "TalkCouldIIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "could i {text}"
+          ]
+        },
+        {
+          "name": "TalkThereSIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "there's {text}"
+          ]
+        },
+        {
+          "name": "TalkThereIsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "there is {text}"
+          ]
+        },
+        {
+          "name": "TalkWeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "we {text}"
+          ]
+        },
+        {
+          "name": "TalkLetSTalkIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "let's talk {text}"
+          ]
+        },
+        {
+          "name": "TalkRemindMeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "remind me {text}"
+          ]
+        },
+        {
+          "name": "TalkSuggestIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suggest {text}"
+          ]
+        },
+        {
+          "name": "TalkRecommendIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "recommend {text}"
+          ]
+        },
+        {
+          "name": "TalkAnyIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "any {text}"
+          ]
+        },
+        {
+          "name": "TalkMoreIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "more {text}"
+          ]
+        },
+        {
+          "name": "TalkAgainIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "again {text}"
+          ]
+        },
+        {
+          "name": "TalkAnotherIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "another {text}"
+          ]
+        },
+        {
           "name": "AMAZON.PauseIntent",
           "samples": [
             "pause",
@@ -376,6 +1144,14 @@
         },
         {
           "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
           "samples": []
         },
         {
