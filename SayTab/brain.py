@@ -10,10 +10,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 
 import anthropic
 
 MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-5")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 # Server-side refusal fallback is offered on these models.
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5"}
 
@@ -68,19 +72,33 @@ def _get_client() -> anthropic.Anthropic | None:
     return _client
 
 
+def _gemini_key() -> str:
+    return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+
+
+def describe() -> str:
+    """One line for the startup banner."""
+    if _get_client():
+        return f"Claude ON ({MODEL})"
+    if _gemini_key():
+        return f"Gemini ON ({GEMINI_MODEL})"
+    return "OFF - rule parser only (add ANTHROPIC_API_KEY or GEMINI_API_KEY to .env)"
+
+
 def plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     """Return [(tool_name, args), ...] for the command."""
     quick = rule_plan(command, tabs)
     if len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab"}:
         return quick  # exact control phrase: skip the model round-trip
     client = _get_client()
-    if client is None:
-        return rule_plan(command, tabs)
     try:
-        return claude_plan(client, command, tabs)
+        if client is not None:
+            return claude_plan(client, command, tabs)
+        if _gemini_key():
+            return gemini_plan(_gemini_key(), command, tabs)
     except Exception as e:  # API errors, timeouts, SDK/param mismatches
-        print(f"[brain] Claude call failed ({type(e).__name__}: {e}); using rule parser")
-        return rule_plan(command, tabs)
+        print(f"[brain] model call failed ({type(e).__name__}: {e}); using rule parser")
+    return quick
 
 
 def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
@@ -107,6 +125,48 @@ def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict]) -> 
     actions = [(b.name, dict(b.input)) for b in response.content if b.type == "tool_use" and b.name in TOOL_NAMES]
     if not actions:
         text = " ".join(b.text for b in response.content if b.type == "text").strip()
+        actions = [("say", {"text": text or "Sorry, I didn't catch that."})]
+    return actions
+
+
+def _gemini_tools() -> list[dict]:
+    decls = []
+    for t in TOOLS:
+        schema = t["input_schema"]
+        d = {"name": t["name"], "description": t["description"]}
+        if schema["properties"]:  # Gemini rejects an object schema with no properties
+            d["parameters"] = {"type": "object", "properties": schema["properties"], "required": schema["required"]}
+        decls.append(d)
+    return [{"functionDeclarations": decls}]
+
+
+def gemini_plan(key: str, command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "contents": [{"role": "user", "parts": [{"text":
+            f"Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}"}]}],
+        "tools": _gemini_tools(),
+        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
+    }
+    req = urllib.request.Request(
+        GEMINI_URL.format(model=GEMINI_MODEL),
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"Gemini HTTP {e.code}: {detail}") from None
+
+    candidates = data.get("candidates") or []
+    parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+    actions = [(p["functionCall"]["name"], dict(p["functionCall"].get("args") or {}))
+               for p in parts if "functionCall" in p and p["functionCall"].get("name") in TOOL_NAMES]
+    if not actions:
+        text = " ".join(p.get("text", "") for p in parts).strip()
         actions = [("say", {"text": text or "Sorry, I didn't catch that."})]
     return actions
 

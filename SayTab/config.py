@@ -15,6 +15,9 @@ def load_env() -> None:
         ENV_FILE.write_text(
             "# SayTab settings\n"
             "ANTHROPIC_API_KEY=\n"
+            "# Or use Google Gemini instead (AI Studio key, AQ.... or AIza...):\n"
+            "GEMINI_API_KEY=\n"
+            "GEMINI_MODEL=gemini-flash-latest\n"
             "# Skill ID from the Alexa developer console (amzn1.ask.skill....). Strongly recommended.\n"
             "ALEXA_SKILL_ID=\n"
             f"ENDPOINT_SECRET={secrets.token_urlsafe(18)}\n"

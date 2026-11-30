@@ -40,13 +40,18 @@ if ($LASTEXITCODE -ne 0) { throw "pip install failed (see the messages above)." 
 
 # 2. Settings (.env is created on first run with a random endpoint secret)
 & $Py config.py | Out-Null
-if (-not (& $Py config.py ANTHROPIC_API_KEY)) {
-    $secure = Read-Host "Paste your Anthropic API key (Enter to skip; simple commands still work)" -AsSecureString
+if (-not (& $Py config.py ANTHROPIC_API_KEY) -and -not (& $Py config.py GEMINI_API_KEY)) {
+    $secure = Read-Host "Paste your Anthropic or Gemini API key (Enter to skip; simple commands still work)" -AsSecureString
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $key = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
     # Piped through stdin so the key never shows up in a process command line.
-    if ($key) { $key.Trim() | & $Py config.py set ANTHROPIC_API_KEY; Write-Host "Saved to .env" -ForegroundColor Green }
+    if ($key) {
+        $key = $key.Trim()
+        $Name = if ($key.StartsWith("sk-ant-")) { "ANTHROPIC_API_KEY" } else { "GEMINI_API_KEY" }
+        $key | & $Py config.py set $Name
+        Write-Host "Saved to .env as $Name" -ForegroundColor Green
+    }
     Remove-Variable key
 }
 $Secret = & $Py config.py ENDPOINT_SECRET

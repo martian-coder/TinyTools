@@ -211,7 +211,7 @@ if __name__ == "__main__":
     print(" SayTab is running")
     print(f"   Local test:      curl -X POST http://127.0.0.1:{PORT}/command -d \"play lofi beats\"")
     print(f"   Alexa endpoint:  https://<your-tunnel-host>/alexa/{SECRET}")
-    print(f"   Claude:          {'ON (' + brain.MODEL + ')' if brain._get_client() else 'OFF - rule parser only (add ANTHROPIC_API_KEY to .env)'}")
+    print(f"   AI:              {brain.describe()}")
     print(f"   Skill ID check:  {'ON' if SKILL_ID else 'OFF - set ALEXA_SKILL_ID in .env'}")
     print("=" * 64)
     # Warm up Chrome so the first command is fast.

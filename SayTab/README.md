@@ -28,8 +28,9 @@ Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on
 | "…to **go back**", "…**scroll down**", "…**reload**", "…**new tab**" | Page navigation |
 | "Alexa, **open my browser**" → then just say the command | Conversation mode |
 
-With an Anthropic API key, Claude understands free-form requests ("put on some lo-fi and close Gmail")
-and fixes speech-to-text misspellings. Without a key, a rule-based parser handles the phrases above.
+With an Anthropic API key (Claude) or a Google AI Studio key (Gemini), the AI understands free-form requests
+("put on some lo-fi and close Gmail") and fixes speech-to-text misspellings. Without a key, a rule-based parser
+handles the phrases above. If both keys are set, Claude is used.
 
 ## Setup (≈15 minutes, Windows)
 
@@ -44,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1
 
 The script:
 - creates a Python environment and installs packages,
-- asks for your Anthropic API key once (saved in `SayTab\.env`, which is git-ignored),
+- asks once for an Anthropic or Gemini API key (detected automatically, saved in `SayTab\.env`, which is git-ignored),
 - installs and starts a free **Cloudflare quick tunnel** (no account needed),
 - prints your **Alexa endpoint URL** and copies it to the clipboard,
 - starts the server, which opens a Chrome window with its own profile.
@@ -90,7 +91,7 @@ curl.exe -X POST http://127.0.0.1:5005/command -d "play kesariya"
 | File | What |
 |---|---|
 | `server.py` | Flask server: Alexa endpoint, intent → sentence, 8-second deadline handling |
-| `brain.py` | Claude tool-use call (sentence + open tabs → actions) and the no-key fallback parser |
+| `brain.py` | Claude or Gemini tool call (sentence + open tabs → actions) and the no-key fallback parser |
 | `browser.py` | Chrome control over DevTools (play, media keys, tabs, navigation) |
 | `config.py` | `.env` loading/creation |
 | `skill/interaction-model.json` | Paste into the Alexa console |
