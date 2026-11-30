@@ -23,6 +23,9 @@ $env:PYTHONUTF8 = "1"
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     $Base = Find-Python
     if (-not $Base) {
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            throw "Python 3 not found. Install it from https://www.python.org/downloads/ (tick 'Add python.exe to PATH'), then run start.ps1 again."
+        }
         Write-Host "Python 3 not found. Installing it with winget..." -ForegroundColor Cyan
         winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
         Refresh-Path
@@ -57,20 +60,45 @@ if (-not (& $Py config.py ANTHROPIC_API_KEY) -and -not (& $Py config.py GEMINI_A
 $Secret = & $Py config.py ENDPOINT_SECRET
 
 # 3. Cloudflare quick tunnel (free, no account) so Alexa can reach this PC
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
-    Write-Host "Installing cloudflared..." -ForegroundColor Cyan
+# Uses cloudflared from PATH, else a copy in %LOCALAPPDATA%\SayTab; installs it with winget
+# when available, otherwise downloads the official release from GitHub.
+$LocalCloudflared = Join-Path $env:LOCALAPPDATA "SayTab\cloudflared.exe"
+function Find-Cloudflared {
+    $c = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    if (Test-Path $LocalCloudflared) { return $LocalCloudflared }
+    return $null
+}
+$Cloudflared = Find-Cloudflared
+if (-not $Cloudflared -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Host "Installing cloudflared with winget..." -ForegroundColor Cyan
     winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements | Out-Null
     Refresh-Path
+    $Cloudflared = Find-Cloudflared
 }
-$Cloudflared = Get-Command cloudflared -ErrorAction SilentlyContinue
+if (-not $Cloudflared) {
+    Write-Host "Downloading cloudflared from github.com/cloudflare/cloudflared..." -ForegroundColor Cyan
+    $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "x86") { "386" } else { "amd64" }
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $LocalCloudflared) | Out-Null
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = "SilentlyContinue"  # the progress bar makes Invoke-WebRequest very slow
+        Invoke-WebRequest -UseBasicParsing -OutFile $LocalCloudflared `
+            -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-$Arch.exe"
+        $Cloudflared = $LocalCloudflared
+    } catch {
+        Write-Host "Download failed: $($_.Exception.Message)" -ForegroundColor Red
+        Remove-Item $LocalCloudflared -ErrorAction SilentlyContinue
+    }
+}
 $TunnelLog = Join-Path $env:TEMP "saytab-tunnel.log"
 Remove-Item $TunnelLog -ErrorAction SilentlyContinue
 $Tunnel = $null
 if ($Cloudflared) {
-    $Tunnel = Start-Process $Cloudflared.Source -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" `
+    $Tunnel = Start-Process $Cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" `
         -RedirectStandardError $TunnelLog -WindowStyle Hidden -PassThru
 } else {
-    Write-Host "cloudflared is not installed (winget failed?). Local testing still works; Alexa can't reach this PC." -ForegroundColor Red
+    Write-Host "cloudflared is not available. Local testing still works; Alexa can't reach this PC." -ForegroundColor Red
 }
 
 $TunnelUrl = $null
