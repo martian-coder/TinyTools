@@ -164,7 +164,7 @@ def alexa(secret: str):
     rtype = req.get("type")
 
     if rtype == "LaunchRequest":
-        return jsonify(alexa_response("Browser ready. What should I do?", end_session=False,
+        return jsonify(alexa_response("Browser ready. What should I do? Say stop when you're done.", end_session=False,
                                       reprompt="Say something like, play lo-fi beats, or open Gmail."))
     if rtype == "SessionEndedRequest":
         return jsonify({"version": "1.0", "response": {}})
@@ -189,7 +189,13 @@ def alexa(secret: str):
     command = (intent_to_command(intent) or "").strip()
     if not command:
         return jsonify(alexa_response("Sorry, I didn't catch that.", end_session=False, reprompt="What should I do?"))
-    return jsonify(alexa_response(handle_with_deadline(command, ALEXA_DEADLINE)))
+    reply = handle_with_deadline(command, ALEXA_DEADLINE)
+    # Conversation mode: after "Alexa, open my browser" the session is no longer new, so keep
+    # listening for the next command (no need to say "ask my browser" again). One-shot
+    # requests ("Alexa, ask my browser to ...") end right away.
+    if not body.get("session", {}).get("new", True):
+        return jsonify(alexa_response(reply, end_session=False, reprompt="Anything else?"))
+    return jsonify(alexa_response(reply))
 
 
 # ---------------- local testing ----------------
@@ -213,6 +219,7 @@ if __name__ == "__main__":
     print(f"   Local test:      curl -X POST http://127.0.0.1:{PORT}/command -d \"play lofi beats\"")
     print(f"   Alexa endpoint:  https://<your-tunnel-host>/alexa/{SECRET}")
     print(f"   AI:              {brain.describe()}")
+    print(f"   AI key check:    {brain.selftest()}")
     print(f"   Skill ID check:  {'ON' if SKILL_ID else 'OFF - set ALEXA_SKILL_ID in .env'}")
     print("=" * 64)
     # Warm up Chrome so the first command is fast.

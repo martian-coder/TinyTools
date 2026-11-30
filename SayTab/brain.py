@@ -85,6 +85,20 @@ def describe() -> str:
     return "OFF - rule parser only (add ANTHROPIC_API_KEY or GEMINI_API_KEY to .env)"
 
 
+def selftest() -> str:
+    """One tiny real request so a rejected key shows up at startup, not on the first voice command."""
+    try:
+        if _get_client() is not None:
+            claude_plan(_get_client(), "say ready", [])
+            return "OK (Claude answered)"
+        if _gemini_key():
+            gemini_plan(_gemini_key(), "say ready", [])
+            return "OK (Gemini answered)"
+        return "skipped (no key)"
+    except Exception as e:
+        return f"FAILED - {type(e).__name__}: {str(e)[:200]}  (simple commands still work)"
+
+
 def plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     """Return [(tool_name, args), ...] for the command."""
     quick = rule_plan(command, tabs)
