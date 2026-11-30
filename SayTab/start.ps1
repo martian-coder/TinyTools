@@ -1,4 +1,4 @@
-# Alexa Browser - one-command start for Windows.
+# SayTab - one-command start for Windows.
 # Usage (PowerShell, in this folder):   .\start.ps1
 # If scripts are blocked:              powershell -ExecutionPolicy Bypass -File .\start.ps1
 
@@ -35,7 +35,7 @@ if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
     winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements | Out-Null
     Refresh-Path
 }
-$TunnelLog = Join-Path $env:TEMP "alexa-browser-tunnel.log"
+$TunnelLog = Join-Path $env:TEMP "saytab-tunnel.log"
 Remove-Item $TunnelLog -ErrorAction SilentlyContinue
 $Tunnel = Start-Process cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port" `
     -RedirectStandardError $TunnelLog -WindowStyle Hidden -PassThru

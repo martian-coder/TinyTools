@@ -1,6 +1,6 @@
-# 🗣️ AlexaBrowser
+# 🗣️ SayTab
 
-> "Alexa, ask my browser to play Kesariya" — and your PC's Chrome starts playing it.
+> **Say it, and it happens in a tab.** "Alexa, ask my browser to play Kesariya" — and your PC's Chrome starts playing it.
 
 Voice-control Chrome on your PC through any Echo device. Alexa turns your speech into text,
 a tiny server on your PC asks Claude what you meant, then drives a real Chrome window.
@@ -38,13 +38,13 @@ You need: Python 3, Google Chrome, an Echo on the same Amazon account as your de
 ### 1. Start the PC side
 
 ```powershell
-cd TinyTools\AlexaBrowser
+cd TinyTools\SayTab
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
 The script:
 - creates a Python environment and installs packages,
-- asks for your Anthropic API key once (saved in `AlexaBrowser\.env`, which is git-ignored),
+- asks for your Anthropic API key once (saved in `SayTab\.env`, which is git-ignored),
 - installs and starts a free **Cloudflare quick tunnel** (no account needed),
 - prints your **Alexa endpoint URL** and copies it to the clipboard,
 - starts the server, which opens a Chrome window with its own profile.
@@ -59,7 +59,7 @@ The script:
 3. Left menu **Interaction Model → JSON Editor** → paste everything from [`skill/interaction-model.json`](./skill/interaction-model.json) → **Save** → **Build skill**.
 4. Left menu **Endpoint** → **HTTPS** → Default Region: paste the URL from step 1 →
    SSL type: **"My development endpoint is a sub-domain of a domain that has a wildcard certificate from a certificate authority"** → **Save**.
-5. Copy the **Skill ID** shown on the Endpoint page (`amzn1.ask.skill.…`) into `AlexaBrowser\.env` as `ALEXA_SKILL_ID=…`
+5. Copy the **Skill ID** shown on the Endpoint page (`amzn1.ask.skill.…`) into `SayTab\.env` as `ALEXA_SKILL_ID=…`
    and restart `start.ps1`. Then only your skill can send commands.
 6. **Test** tab → set "Skill testing is enabled in" to **Development**. Type `ask my browser to play lofi beats` to try it.
    It now also works on every Echo signed in to your account.

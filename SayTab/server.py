@@ -1,4 +1,4 @@
-"""Alexa -> your browser.
+"""SayTab: say it, and it happens in a tab.
 
 Run:  python server.py
 Alexa skill endpoint:  https://<your-tunnel-host>/alexa/<ENDPOINT_SECRET>
@@ -203,7 +203,7 @@ def health():
 
 if __name__ == "__main__":
     print("=" * 64)
-    print(" Alexa Browser is running")
+    print(" SayTab is running")
     print(f"   Local test:      curl -X POST http://127.0.0.1:{PORT}/command -d \"play lofi beats\"")
     print(f"   Alexa endpoint:  https://<your-tunnel-host>/alexa/{SECRET}")
     print(f"   Claude:          {'ON (' + brain.MODEL + ')' if brain._get_client() else 'OFF - rule parser only (add ANTHROPIC_API_KEY to .env)'}")

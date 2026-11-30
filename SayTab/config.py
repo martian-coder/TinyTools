@@ -1,4 +1,4 @@
-"""Settings live in AlexaBrowser/.env (KEY=VALUE lines). Run this file to create it."""
+"""Settings live in SayTab/.env (KEY=VALUE lines). Run this file to create it."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ def load_env() -> None:
     """Load .env into os.environ (real env vars win). Creates it with a fresh secret on first run."""
     if not ENV_FILE.exists():
         ENV_FILE.write_text(
-            "# Alexa Browser settings\n"
+            "# SayTab settings\n"
             "ANTHROPIC_API_KEY=\n"
             "# Skill ID from the Alexa developer console (amzn1.ask.skill....). Strongly recommended.\n"
             "ALEXA_SKILL_ID=\n"

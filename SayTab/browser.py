@@ -103,7 +103,7 @@ def profile_dir() -> str:
     if os.environ.get("CHROME_PROFILE_DIR"):
         return os.environ["CHROME_PROFILE_DIR"]
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    return str(Path(base) / "AlexaBrowser" / "chrome-profile")
+    return str(Path(base) / "SayTab" / "chrome-profile")
 
 
 def cdp_is_up() -> bool:
