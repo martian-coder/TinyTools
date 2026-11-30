@@ -160,6 +160,17 @@ def _gemini_tools() -> list[dict]:
     return [{"functionDeclarations": decls}]
 
 
+def _gemini_post(model: str, key: str, body: dict, timeout: float = 6) -> dict:
+    req = urllib.request.Request(
+        GEMINI_URL.format(model=model),
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
 def gemini_plan(key: str, command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
@@ -167,26 +178,34 @@ def gemini_plan(key: str, command: str, tabs: list[dict]) -> list[tuple[str, dic
             f"Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}"}]}],
         "tools": _gemini_tools(),
         "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
+        # Gemini 3 thinks at "high" by default, which is too slow for Alexa's ~8 s limit.
+        "generationConfig": {"thinkingConfig": {"thinkingLevel": os.environ.get("GEMINI_THINKING", "low")}},
     }
     models = [m for m in dict.fromkeys([GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) if m]
     data = None
     for i, model in enumerate(models):
-        req = urllib.request.Request(
-            GEMINI_URL.format(model=model),
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-goog-api-key": key},
-            method="POST",
-        )
+        last = i + 1 == len(models)
         try:
-            with urllib.request.urlopen(req, timeout=8) as r:
-                data = json.load(r)
+            data = _gemini_post(model, key, body)
             break
         except urllib.error.HTTPError as e:
             detail = " ".join(e.read().decode("utf-8", "replace").split())[:200]
-            if e.code in (429, 500, 503) and i + 1 < len(models):
+            if e.code == 400 and "thinking" in detail.lower() and "generationConfig" in body:
+                body = {k: v for k, v in body.items() if k != "generationConfig"}  # model without thinking levels
+                try:
+                    data = _gemini_post(model, key, body)
+                    break
+                except Exception:
+                    pass
+            if e.code in (429, 500, 503) and not last:
                 print(f"[brain] {model} busy (HTTP {e.code}); trying {models[i + 1]}")
                 continue
             raise RuntimeError(f"Gemini HTTP {e.code} ({model}): {detail}") from None
+        except (TimeoutError, urllib.error.URLError) as e:
+            if not last:
+                print(f"[brain] {model} too slow/unreachable ({type(e).__name__}); trying {models[i + 1]}")
+                continue
+            raise
 
     candidates = data.get("candidates") or []
     parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
