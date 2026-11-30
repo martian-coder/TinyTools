@@ -15,6 +15,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import getpass
 import http.server
 import json
 import os
@@ -92,7 +93,7 @@ def access_token() -> str:
 def login() -> None:
     load_env()
     cid = os.environ.get("LWA_CLIENT_ID") or input("Security Profile Client ID: ").strip()
-    csec = os.environ.get("LWA_CLIENT_SECRET") or input("Security Profile Client Secret: ").strip()
+    csec = os.environ.get("LWA_CLIENT_SECRET") or getpass.getpass("Security Profile Client Secret (hidden): ").strip()
     set_value("LWA_CLIENT_ID", cid)
     set_value("LWA_CLIENT_SECRET", csec)
 
