@@ -76,6 +76,8 @@ The script:
 - **The tunnel URL changes each time you run `start.ps1`.** You'll need to paste it into the Endpoint page again. To keep one address, use a free ngrok static domain (`ngrok http --url=<your-domain> 5005`) or a named Cloudflare tunnel on your own domain, and paste that once.
 - **Response time:** Alexa waits about 8 seconds. Commands that finish in time are confirmed out loud ("Playing …"). Slower ones get "On it." and keep running.
 - **Speed vs. smarts:** set `CLAUDE_MODEL=claude-haiku-5-5` in `.env` for faster, cheaper answers. Simple controls (pause, mute, volume, scroll…) skip Claude completely.
+- **Low on space on C:?** Put the downloads elsewhere: in `.env` set `CLOUDFLARED_DIR=D:\projects\SayTab`
+  (cloudflared, ~55 MB) and `CHROME_PROFILE_DIR=D:\projects\SayTab\chrome-profile` (the Chrome window's profile).
 - **Security:** the endpoint path has a random secret, requests must carry your Skill ID and a fresh timestamp, and the `/command` test endpoint accepts only localhost.
 
 ## Test without Alexa

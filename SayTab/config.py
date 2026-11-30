@@ -22,7 +22,11 @@ def load_env() -> None:
             "ALEXA_SKILL_ID=\n"
             f"ENDPOINT_SECRET={secrets.token_urlsafe(18)}\n"
             "CLAUDE_MODEL=claude-opus-5-5\n"
-            "PORT=5005\n",
+            "PORT=5005\n"
+            "# Optional: where cloudflared.exe is downloaded and where the Chrome profile lives\n"
+            "# (defaults are under %LOCALAPPDATA%). Point them at another drive if C: is full.\n"
+            "CLOUDFLARED_DIR=\n"
+            "CHROME_PROFILE_DIR=\n",
             encoding="utf-8",
         )
     for line in ENV_FILE.read_text(encoding="utf-8").splitlines():

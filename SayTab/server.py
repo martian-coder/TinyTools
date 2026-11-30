@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from config import load_env
 
 load_env()
+os.environ.setdefault("FLASK_SKIP_DOTENV", "1")  # we load .env ourselves; silences Flask's python-dotenv tip
 for _stream in (sys.stdout, sys.stderr):  # song titles in any script; never crash on a cp1252 console
     try:
         _stream.reconfigure(errors="replace")

@@ -60,9 +60,12 @@ if (-not (& $Py config.py ANTHROPIC_API_KEY) -and -not (& $Py config.py GEMINI_A
 $Secret = & $Py config.py ENDPOINT_SECRET
 
 # 3. Cloudflare quick tunnel (free, no account) so Alexa can reach this PC
-# Uses cloudflared from PATH, else a copy in %LOCALAPPDATA%\SayTab; installs it with winget
-# when available, otherwise downloads the official release from GitHub.
-$LocalCloudflared = Join-Path $env:LOCALAPPDATA "SayTab\cloudflared.exe"
+# Uses cloudflared from PATH, else a copy in CLOUDFLARED_DIR (from .env; default
+# %LOCALAPPDATA%\SayTab); installs it with winget when available, otherwise downloads
+# the official release from GitHub. Set CLOUDFLARED_DIR to another drive if C: is full.
+$CfDir = & $Py config.py CLOUDFLARED_DIR
+if (-not $CfDir) { $CfDir = Join-Path $env:LOCALAPPDATA "SayTab" }
+$LocalCloudflared = Join-Path $CfDir "cloudflared.exe"
 function Find-Cloudflared {
     $c = Get-Command cloudflared -ErrorAction SilentlyContinue
     if ($c) { return $c.Source }
