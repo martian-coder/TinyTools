@@ -27,6 +27,7 @@ Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on
 | "…to **search for** flights to Goa" | Google search in a new tab |
 | "…to **go back**", "…**scroll down**", "…**reload**", "…**new tab**" | Page navigation |
 | "Alexa, **open my browser**" → then just say commands, one after another | Conversation mode (say "stop" to end) |
+| "Alexa, ask my browser **what**/**who**/**why**/**how** …", "…**tell me about** black holes" | Chat: a short spoken answer from the AI, then follow-ups ("and how old is he?") |
 
 With an Anthropic API key (Claude) or a Google AI Studio key (Gemini), the AI understands free-form requests
 ("put on some lo-fi and close Gmail") and fixes speech-to-text misspellings. Without a key, a rule-based parser

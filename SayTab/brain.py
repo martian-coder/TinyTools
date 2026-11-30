@@ -33,7 +33,12 @@ Alexa reads your say() text out loud, so ALWAYS finish with exactly one say() ca
 warm, natural sentence (under 20 words) like a friend helping out, e.g. "Sure, here's Kesariya by \
 Arijit Singh." or "Done, I've closed Gmail and opened GitHub for you." Mention the song or site in \
 plain words; never read out URLs, IDs, emojis or long video titles. For a question or small talk, \
-answer it briefly in say(). If the request is not something the tools can do, say so kindly."""
+answer it briefly in say(). If the request is not something the tools can do, say so kindly. \
+You are also a friendly voice chat assistant. When the user asks a question or just chats \
+(what/who/why/how, "tell me about...", jokes, advice, facts), answer from your own knowledge in \
+say() only, without touching the browser: 1 to 3 short spoken sentences, under 45 words, plain \
+words, no lists, markdown or emojis. Use web_search only when the user asks to search or look \
+something up. Use the earlier conversation, if given, to understand follow-ups like "and his age?"."""
 
 
 def _tool(name, description, props, required):
@@ -105,23 +110,31 @@ def selftest() -> str:
         return f"FAILED - {type(e).__name__}: {str(e)[:200]}  (simple commands still work)"
 
 
-def plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
-    """Return [(tool_name, args), ...] for the command."""
+def _user_text(command: str, tabs: list[dict], history) -> str:
+    convo = ""
+    if history:
+        convo = "Earlier in this conversation:\n" + "\n".join(
+            f"User: {u}\nYou said: {a}" for u, a in list(history)[-6:]) + "\n\n"
+    return f"{convo}Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}"
+
+
+def plan(command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
+    """Return [(tool_name, args), ...] for the command. history: [(user_text, spoken_reply), ...]."""
     quick = rule_plan(command, tabs)
     if len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab"}:
         return quick  # exact control phrase: skip the model round-trip
     client = _get_client()
     try:
         if client is not None:
-            return claude_plan(client, command, tabs)
+            return claude_plan(client, command, tabs, history)
         if _gemini_key():
-            return gemini_plan(_gemini_key(), command, tabs)
+            return gemini_plan(_gemini_key(), command, tabs, history)
     except Exception as e:  # API errors, timeouts, SDK/param mismatches
         print(f"[brain] model call failed ({type(e).__name__}: {e}); using rule parser")
     return quick
 
 
-def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
+def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
     kwargs = dict(
         model=MODEL,
         max_tokens=2048,
@@ -131,7 +144,7 @@ def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict]) -> 
         output_config={"effort": "low"},  # voice commands are simple; keep latency down
         messages=[{
             "role": "user",
-            "content": f"Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}",
+            "content": _user_text(command, tabs, history),
         }],
     )
     if MODEL in FALLBACK_MODELS:
@@ -171,11 +184,10 @@ def _gemini_post(model: str, key: str, body: dict, timeout: float = 6) -> dict:
         return json.load(r)
 
 
-def gemini_plan(key: str, command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
+def gemini_plan(key: str, command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
-        "contents": [{"role": "user", "parts": [{"text":
-            f"Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}"}]}],
+        "contents": [{"role": "user", "parts": [{"text": _user_text(command, tabs, history)}]}],
         "tools": _gemini_tools(),
         "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
         # Gemini 3 thinks at "high" by default, which is too slow for Alexa's ~8 s limit.

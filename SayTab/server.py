@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 import secrets
 import sys
+import threading
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
@@ -78,29 +80,75 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
     return " ".join(r for r in replies if r) or "Done."
 
 
-def handle_command(command: str) -> str:
+def handle_command(command: str, history=()) -> str:
     t0 = time.time()
     tabs = browser.run(lambda b: b.tabs()).result(timeout=20)
-    actions = brain.plan(command, tabs)
+    actions = brain.plan(command, tabs, history)
     print(f"[cmd] {command!r} -> {actions}  ({time.time() - t0:.1f}s to plan)")
     reply = run_actions(actions)
     print(f"[cmd] done in {time.time() - t0:.1f}s: {reply}")
     return reply
 
 
-def handle_with_deadline(command: str, deadline: float) -> str:
-    """Run the command in the background; answer Alexa in time either way."""
-    fut = _pool.submit(handle_command, command)
+# Per-Alexa-session memory so follow-up questions work ("and how old is he?").
+_sessions: dict[str, dict] = {}
+_sessions_lock = threading.Lock()
+SESSION_TTL = 15 * 60
+
+
+def get_session(session_id: str | None) -> dict | None:
+    if not session_id:
+        return None
+    now = time.time()
+    with _sessions_lock:
+        for sid in [k for k, v in _sessions.items() if now - v["seen"] > SESSION_TTL]:
+            del _sessions[sid]
+        sess = _sessions.setdefault(session_id, {"history": deque(maxlen=6), "pending": None})
+        sess["seen"] = now
+        return sess
+
+
+def take_late_answer(sess: dict | None) -> str:
+    """An answer that missed Alexa's deadline last turn, if it is ready now."""
+    if not sess or not sess.get("pending"):
+        return ""
+    command, fut = sess["pending"]
+    if not fut.done():
+        return ""
+    sess["pending"] = None
     try:
-        return fut.result(timeout=deadline)
+        reply = fut.result()
+    except Exception:
+        return ""
+    sess["history"].append((command, reply))
+    return reply
+
+
+def handle_with_deadline(command: str, deadline: float, sess: dict | None = None) -> str:
+    """Run the command in the background; answer Alexa in time either way."""
+    fut = _pool.submit(handle_command, command, list(sess["history"]) if sess else ())
+    try:
+        reply = fut.result(timeout=deadline)
     except FutureTimeout:
+        if sess is not None:
+            sess["pending"] = (command, fut)  # spoken at the start of the next turn
         return "On it, give me a second."
     except Exception as e:
         print(f"[cmd] error: {type(e).__name__}: {e}", file=sys.stderr)
         return "Sorry, something went wrong with the browser."
+    if sess is not None:
+        sess["history"].append((command, reply))
+    return reply
 
 
 # ---------------- Alexa ----------------
+
+# Question/chat intents -> the word Alexa's slot drops ("what", "who", ...); Gemini answers these.
+CHAT_INTENTS = {
+    "AskWhatIntent": "what", "AskWhoIntent": "who", "AskWhyIntent": "why", "AskHowIntent": "how",
+    "AskWhenIntent": "when", "AskWhereIntent": "where", "AskWhichIntent": "which", "ChatIntent": "tell me",
+}
+
 
 def intent_to_command(intent: dict) -> str | None:
     name = intent.get("name", "")
@@ -129,6 +177,8 @@ def intent_to_command(intent: dict) -> str | None:
         return slot_id("action")
     if name == "CommandIntent":
         return slots.get("command", "")
+    if name in CHAT_INTENTS:
+        return f"{CHAT_INTENTS[name]} {slots.get('question', '')}".strip()
     return {
         "AMAZON.PauseIntent": "pause",
         "AMAZON.ResumeIntent": "resume",
@@ -201,11 +251,15 @@ def alexa(secret: str):
     command = (intent_to_command(intent) or "").strip()
     if not command:
         return jsonify(alexa_response("Sorry, I didn't catch that.", end_session=False, reprompt="What should I do?"))
-    reply = handle_with_deadline(command, ALEXA_DEADLINE)
-    # Conversation mode: after "Alexa, open my browser" the session is no longer new, so keep
-    # listening for the next command (no need to say "ask my browser" again). One-shot
-    # requests ("Alexa, ask my browser to ...") end right away.
-    if not body.get("session", {}).get("new", True):
+    session = body.get("session", {})
+    sess = get_session(session.get("sessionId"))
+    late = take_late_answer(sess)
+    reply = handle_with_deadline(command, ALEXA_DEADLINE, sess)
+    if late:
+        reply = f"About your last question: {late} {reply}"
+    # Keep listening (chatbot style) after questions, and in conversation mode ("Alexa, open
+    # my browser" makes later requests non-new). One-shot browser commands end right away.
+    if name in CHAT_INTENTS or not session.get("new", True) or (sess and sess.get("pending")):
         return jsonify(alexa_response(reply, end_session=False, reprompt="Anything else?"))
     return jsonify(alexa_response(reply))
 

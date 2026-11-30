@@ -112,10 +112,7 @@
             "find {query}",
             "search the web for {query}",
             "google for {query}",
-            "look for {query}",
-            "what is {query}",
-            "who is {query}",
-            "how to {query}"
+            "look for {query}"
           ]
         },
         {
@@ -170,11 +167,155 @@
             "do {command}",
             "can we {command}",
             "why don't you {command}",
-            "how about {command}",
             "i want {command}",
             "i'd like {command}",
             "for {command}",
             "tell it to {command}"
+          ]
+        },
+        {
+          "name": "AskWhatIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "what {question}",
+            "what's {question}",
+            "what is {question}",
+            "what are {question}",
+            "what was {question}",
+            "what does {question}",
+            "what do {question}",
+            "what should {question}",
+            "what can {question}"
+          ]
+        },
+        {
+          "name": "AskWhoIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "who {question}",
+            "who's {question}",
+            "who is {question}",
+            "who was {question}",
+            "who are {question}",
+            "who won {question}"
+          ]
+        },
+        {
+          "name": "AskWhyIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "why {question}",
+            "why is {question}",
+            "why do {question}",
+            "why does {question}",
+            "why are {question}"
+          ]
+        },
+        {
+          "name": "AskHowIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "how {question}",
+            "how do {question}",
+            "how does {question}",
+            "how is {question}",
+            "how much {question}",
+            "how many {question}",
+            "how far {question}",
+            "how old {question}",
+            "how long {question}"
+          ]
+        },
+        {
+          "name": "AskWhenIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "when {question}",
+            "when is {question}",
+            "when was {question}",
+            "when did {question}",
+            "when does {question}"
+          ]
+        },
+        {
+          "name": "AskWhereIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "where {question}",
+            "where is {question}",
+            "where are {question}",
+            "where was {question}",
+            "where can {question}"
+          ]
+        },
+        {
+          "name": "AskWhichIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "which {question}",
+            "which is {question}",
+            "which one {question}"
+          ]
+        },
+        {
+          "name": "ChatIntent",
+          "slots": [
+            {
+              "name": "question",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "tell me {question}",
+            "tell me about {question}",
+            "tell me a {question}",
+            "explain {question}",
+            "talk about {question}",
+            "let's talk about {question}",
+            "i have a question {question}",
+            "question {question}",
+            "answer {question}",
+            "define {question}",
+            "is it true that {question}",
+            "do you know {question}",
+            "give me a {question}",
+            "say {question}",
+            "chat about {question}"
           ]
         },
         {
