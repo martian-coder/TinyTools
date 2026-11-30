@@ -81,10 +81,10 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
     return " ".join(r for r in replies if r) or "Done."
 
 
-def handle_command(command: str, history=()) -> str:
+def handle_command(command: str, history=(), chat: bool = False) -> str:
     t0 = time.time()
-    tabs = browser.run(lambda b: b.tabs()).result(timeout=20)
-    actions = brain.plan(command, tabs, history)
+    tabs = [] if chat else browser.run(lambda b: b.tabs()).result(timeout=20)
+    actions = brain.plan(command, tabs, history, chat=chat)
     print(f"[cmd] {command!r} -> {actions}  ({time.time() - t0:.1f}s to plan)")
     reply = run_actions(actions)
     print(f"[cmd] done in {time.time() - t0:.1f}s: {reply}")
@@ -125,9 +125,9 @@ def take_late_answer(sess: dict | None) -> str:
     return reply
 
 
-def handle_with_deadline(command: str, deadline: float, sess: dict | None = None) -> str:
+def handle_with_deadline(command: str, deadline: float, sess: dict | None = None, chat: bool = False) -> str:
     """Run the command in the background; answer Alexa in time either way."""
-    fut = _pool.submit(handle_command, command, list(sess["history"]) if sess else ())
+    fut = _pool.submit(handle_command, command, list(sess["history"]) if sess else (), chat)
     try:
         reply = fut.result(timeout=deadline)
     except FutureTimeout:
@@ -270,7 +270,9 @@ def alexa(secret: str):
     session = body.get("session", {})
     sess = get_session(session.get("sessionId"))
     late = take_late_answer(sess)
-    reply = handle_with_deadline(command, ALEXA_DEADLINE, sess)
+    chat = name in CHAT_INTENTS or name in ("AMAZON.YesIntent", "AMAZON.NoIntent")
+    print(f"[alexa] {name}: {command!r}{'  (chat - AI answers, no browser)' if chat else ''}")
+    reply = handle_with_deadline(command, ALEXA_DEADLINE, sess, chat)
     if late:
         reply = f"About your last question: {late} {reply}"
     # Keep listening (chatbot style) after questions, and in conversation mode ("Alexa, open

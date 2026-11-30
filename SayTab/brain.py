@@ -121,33 +121,45 @@ def _user_text(command: str, tabs: list[dict], history) -> str:
     return f"{convo}Open tabs:\n{json.dumps(tabs, ensure_ascii=False)}\n\nSpoken request: {command}"
 
 
-def plan(command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
-    """Return [(tool_name, args), ...] for the command. history: [(user_text, spoken_reply), ...]."""
+CHAT_NOTE = ("\n\nThis is a question or chat, not a browser command: answer it yourself in say() only "
+             "(1 to 3 short spoken sentences). Do not open, search or play anything.")
+
+
+def plan(command: str, tabs: list[dict], history=(), chat: bool = False) -> list[tuple[str, dict]]:
+    """Return [(tool_name, args), ...] for the command. history: [(user_text, spoken_reply), ...].
+
+    chat=True (Alexa heard a question / small talk): the AI may only answer out loud.
+    """
     quick = rule_plan(command, tabs)
-    if len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab"}:
+    if not chat and len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab"}:
         return quick  # exact control phrase: skip the model round-trip
     client = _get_client()
     try:
         if client is not None:
-            return claude_plan(client, command, tabs, history)
+            return claude_plan(client, command, tabs, history, chat)
         if _gemini_key():
-            return gemini_plan(_gemini_key(), command, tabs, history)
+            return gemini_plan(_gemini_key(), command, tabs, history, chat)
     except Exception as e:  # API errors, timeouts, SDK/param mismatches
         print(f"[brain] model call failed ({type(e).__name__}: {e}); using rule parser")
+        if chat:
+            return [("say", {"text": "Sorry, I couldn't reach the AI just now. Please ask me again."})]
+    if chat:
+        return [("say", {"text": "I need an AI key to answer questions. Add one to the dot env file."})]
     return quick
 
 
-def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
+def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict], history=(),
+                chat: bool = False) -> list[tuple[str, dict]]:
     kwargs = dict(
         model=MODEL,
         max_tokens=2048,
         system=SYSTEM,
-        tools=TOOLS,
-        tool_choice={"type": "auto"},
+        tools=[t for t in TOOLS if t["name"] == "say"] if chat else TOOLS,
+        tool_choice={"type": "tool", "name": "say"} if chat else {"type": "auto"},
         output_config={"effort": "low"},  # voice commands are simple; keep latency down
         messages=[{
             "role": "user",
-            "content": _user_text(command, tabs, history),
+            "content": _user_text(command, tabs, history) + (CHAT_NOTE if chat else ""),
         }],
     )
     if MODEL in FALLBACK_MODELS:
@@ -165,9 +177,11 @@ def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict], his
     return actions
 
 
-def _gemini_tools() -> list[dict]:
+def _gemini_tools(only: set[str] | None = None) -> list[dict]:
     decls = []
     for t in TOOLS:
+        if only and t["name"] not in only:
+            continue
         schema = t["input_schema"]
         d = {"name": t["name"], "description": t["description"]}
         if schema["properties"]:  # Gemini rejects an object schema with no properties
@@ -187,11 +201,11 @@ def _gemini_post(model: str, key: str, body: dict, timeout: float = 6) -> dict:
         return json.load(r)
 
 
-def gemini_plan(key: str, command: str, tabs: list[dict], history=()) -> list[tuple[str, dict]]:
+def gemini_plan(key: str, command: str, tabs: list[dict], history=(), chat: bool = False) -> list[tuple[str, dict]]:
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
-        "contents": [{"role": "user", "parts": [{"text": _user_text(command, tabs, history)}]}],
-        "tools": _gemini_tools(),
+        "contents": [{"role": "user", "parts": [{"text": _user_text(command, tabs, history) + (CHAT_NOTE if chat else "")}]}],
+        "tools": _gemini_tools({"say"} if chat else None),
         "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
         # Gemini 3 thinks at "high" by default, which is too slow for Alexa's ~8 s limit.
         "generationConfig": {"thinkingConfig": {"thinkingLevel": os.environ.get("GEMINI_THINKING", "low")}},
