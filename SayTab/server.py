@@ -281,7 +281,7 @@ def alexa(secret: str):
         uid = body.get("context", {}).get("System", {}).get("user", {}).get("userId")
         with _sessions_lock:
             recent = uid in _sessions and _sessions[uid]["history"] and time.time() - _sessions[uid]["seen"] < SESSION_TTL
-        greeting = "I'm back. Go on." if recent else "Hi! What's on your mind?"
+        greeting = "I'm back. What's on your mind?" if recent else "Hi! What's on your mind?"
         return jsonify(alexa_response(greeting, end_session=False, reprompt="I'm listening."))
     if rtype == "SessionEndedRequest":
         return jsonify({"version": "1.0", "response": {}})
