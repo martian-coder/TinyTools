@@ -107,7 +107,7 @@ def handle_command(command: str, history=(), chat: bool = False) -> str:
 # Per-Alexa-session memory so follow-up questions work ("and how old is he?").
 _sessions: dict[str, dict] = {}
 _sessions_lock = threading.Lock()
-SESSION_TTL = 30 * 60  # keep the conversation for 30 min, so "Alexa, open my browser" picks it up again
+SESSION_TTL = 30 * 60  # keep the conversation for 30 min, so "Alexa, open SayTab" picks it up again
 
 
 def get_session(session_id: str | None) -> dict | None:
@@ -311,7 +311,7 @@ def alexa(secret: str):
     if late:
         reply = f"About your last question: {late} {reply}"
     # Keep listening (chatbot style) after questions, and in conversation mode ("Alexa, open
-    # my browser" makes later requests non-new). One-shot browser commands end right away.
+    # SayTab" makes later requests non-new). One-shot browser commands end right away.
     if (name in CHAT_INTENTS or name in ("AMAZON.YesIntent", "AMAZON.NoIntent")
             or not session.get("new", True) or (sess and sess.get("pending"))):
         return jsonify(alexa_response(reply, end_session=False, reprompt="I'm still here. Anything else?"))

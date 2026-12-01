@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "my browser",
+      "invocationName": "say tab",
       "intents": [
         {
           "name": "PlayIntent",

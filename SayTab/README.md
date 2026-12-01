@@ -1,12 +1,12 @@
 # 🗣️ SayTab
 
-> **Say it, and it happens in a tab.** "Alexa, ask my browser to play Kesariya" — and your PC's Chrome starts playing it.
+> **Say it, and it happens in a tab.** "Alexa, ask SayTab to play Kesariya" — and your PC's Chrome starts playing it.
 
 Voice-control Chrome on your PC through any Echo device. Alexa turns your speech into text,
 a tiny server on your PC asks Claude what you meant, then drives a real Chrome window.
 
 ```
-"Alexa, ask my browser to play Believer on Spotify"
+"Alexa, ask SayTab to play Believer on Spotify"
       │
 Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on your PC
                                                       ├─ Claude: sentence → actions
@@ -17,9 +17,9 @@ Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on
 
 | Say | Does |
 |---|---|
-| "Alexa, ask my browser to **play** shape of you" | Searches YouTube, plays the top video |
+| "Alexa, ask SayTab to **play** shape of you" | Searches YouTube, plays the top video |
 | "…to **play** believer **on Spotify**" / "…on YouTube Music" | Same, on those sites (sign in once) |
-| "Alexa, tell my browser to **pause**" / **resume** / **next** / **previous** | Controls whatever is playing |
+| "Alexa, tell SayTab to **pause**" / **resume** / **next** / **previous** | Controls whatever is playing |
 | "…**volume up**", "…**mute**", "…**full screen**", "…**skip ahead**" | Media controls |
 | "…to **open** Gmail" / "…open github dot com" | Switches to the tab if it's open, otherwise opens it |
 | "…to **switch to** YouTube" | Brings that tab to the front |
@@ -31,8 +31,8 @@ Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on
 | "…**which tabs are open**?", "…**close all YouTube tabs**", "…**close the other tabs**" | Tab overview and bulk closing |
 | "…**open the Notepad app**", "…open Calculator / Spotify / Settings / Bluetooth" | Opens desktop apps (Start-menu apps and Windows settings) |
 | "…**lock the computer**", "…**show the desktop**" | Windows |
-| "Alexa, **open my browser**" → then just say commands, one after another | Conversation mode (say "stop" to end) |
-| "Alexa, ask my browser **what**/**who**/**why**/**how** …", "…**tell me about** black holes" | Chat: a short spoken answer from the AI, then follow-ups ("and how old is he?") |
+| "Alexa, **open SayTab**" → then just say commands, one after another | Conversation mode (say "stop" to end) |
+| "Alexa, ask SayTab **what**/**who**/**why**/**how** …", "…**tell me about** black holes" | Chat: a short spoken answer from the AI, then follow-ups ("and how old is he?") |
 
 With an Anthropic API key (Claude) or a Google AI Studio key (Gemini), the AI understands free-form requests
 ("put on some lo-fi and close Gmail") and fixes speech-to-text misspellings. Without a key, a rule-based parser
@@ -62,13 +62,13 @@ The script:
 ### 2. Create the Alexa skill (one time)
 
 1. Go to <https://developer.amazon.com/alexa/console/ask> → **Create Skill**.
-2. Name: `My Browser` · Type: **Other → Custom** · Hosting: **Provision your own** · Template: **Start from scratch**.
+2. Name: `SayTab` · Type: **Other → Custom** · Hosting: **Provision your own** · Template: **Start from scratch**.
 3. Left menu **Interaction Model → JSON Editor** → paste everything from [`skill/interaction-model.json`](./skill/interaction-model.json) → **Save** → **Build skill**.
 4. Left menu **Endpoint** → **HTTPS** → Default Region: paste the URL from step 1 →
    SSL type: **"My development endpoint is a sub-domain of a domain that has a wildcard certificate from a certificate authority"** → **Save**.
 5. Copy the **Skill ID** shown on the Endpoint page (`amzn1.ask.skill.…`) into `SayTab\.env` as `ALEXA_SKILL_ID=…`
    and restart `start.ps1`. Then only your skill can send commands.
-6. **Test** tab → set "Skill testing is enabled in" to **Development**. Type `ask my browser to play lofi beats` to try it.
+6. **Test** tab → set "Skill testing is enabled in" to **Development**. Type `ask SayTab to play lofi beats` to try it.
    It now also works on every Echo signed in to your account.
 
 ### Automatic endpoint (optional, once)
@@ -86,12 +86,12 @@ From then on `start.ps1` prints "Alexa endpoint updated automatically." and ther
 
 ### 3. Talk to it
 
-> "Alexa, ask my browser to play Tum Hi Ho"
+> "Alexa, ask SayTab to play Tum Hi Ho"
 
 ## Good to know
 
 - **Why not Bluetooth?** Bluetooth only carries sound from the PC *to* the Echo. Voice commands always go through Amazon's cloud, so the skill reaches your PC through the tunnel.
-- **"ask my browser to…"**: custom skills need their name in the sentence. "Alexa, play X" alone goes to Amazon Music.
+- **"ask SayTab to…"**: custom skills need their name in the sentence. "Alexa, play X" alone goes to Amazon Music.
 - **The tunnel URL changes each time you run `start.ps1`.** You'll need to paste it into the Endpoint page again. To keep one address, use a free ngrok static domain (`ngrok http --url=<your-domain> 5005`) or a named Cloudflare tunnel on your own domain, and paste that once.
 - **Response time:** Alexa waits about 8 seconds. Commands that finish in time are confirmed out loud ("Playing …"). Slower ones get "On it." and keep running.
 - **Speed vs. smarts:** set `CLAUDE_MODEL=claude-haiku-5-5` in `.env` for faster, cheaper answers. Simple controls (pause, mute, volume, scroll…) skip Claude completely.
