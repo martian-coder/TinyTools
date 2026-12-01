@@ -94,7 +94,7 @@ def handle_command(command: str, history=(), chat: bool = False) -> str:
 # Per-Alexa-session memory so follow-up questions work ("and how old is he?").
 _sessions: dict[str, dict] = {}
 _sessions_lock = threading.Lock()
-SESSION_TTL = 15 * 60
+SESSION_TTL = 30 * 60  # keep the conversation for 30 min, so "Alexa, open my browser" picks it up again
 
 
 def get_session(session_id: str | None) -> dict | None:
@@ -104,7 +104,7 @@ def get_session(session_id: str | None) -> dict | None:
     with _sessions_lock:
         for sid in [k for k, v in _sessions.items() if now - v["seen"] > SESSION_TTL]:
             del _sessions[sid]
-        sess = _sessions.setdefault(session_id, {"history": deque(maxlen=6), "pending": None})
+        sess = _sessions.setdefault(session_id, {"history": deque(maxlen=10), "pending": None})
         sess["seen"] = now
         return sess
 
@@ -204,13 +204,23 @@ def intent_to_command(intent: dict) -> str | None:
     }.get(name)
 
 
-def alexa_response(text: str, end_session: bool = True, reprompt: str | None = None) -> dict:
+# A reprompt that says nothing: Alexa just reopens the microphone for another ~8 seconds
+# instead of interrupting with "Anything else?". Set QUIET_REPROMPT=0 in .env for a spoken one.
+QUIET_REPROMPT = os.environ.get("QUIET_REPROMPT", "1") != "0"
+SILENT = object()
+
+
+def alexa_response(text: str, end_session: bool = True, reprompt=None) -> dict:
     resp: dict = {
         "outputSpeech": {"type": "PlainText", "text": text},
         "shouldEndSession": end_session,
     }
     if reprompt and not end_session:
-        resp["reprompt"] = {"outputSpeech": {"type": "PlainText", "text": reprompt}}
+        if reprompt is SILENT or QUIET_REPROMPT:
+            speech = {"type": "SSML", "ssml": '<speak><break time="1s"/></speak>'}
+        else:
+            speech = {"type": "PlainText", "text": reprompt}
+        resp["reprompt"] = {"outputSpeech": speech}
     return {"version": "1.0", "response": resp}
 
 
@@ -242,8 +252,11 @@ def alexa(secret: str):
     rtype = req.get("type")
 
     if rtype == "LaunchRequest":
-        return jsonify(alexa_response("Hi! What's on your mind? Ask me anything, or tell me what to play.",
-                                      end_session=False, reprompt="I'm listening. Say stop when you're done."))
+        uid = body.get("context", {}).get("System", {}).get("user", {}).get("userId")
+        with _sessions_lock:
+            recent = uid in _sessions and _sessions[uid]["history"] and time.time() - _sessions[uid]["seen"] < SESSION_TTL
+        greeting = "I'm back. Go on." if recent else "Hi! What's on your mind?"
+        return jsonify(alexa_response(greeting, end_session=False, reprompt="I'm listening."))
     if rtype == "SessionEndedRequest":
         return jsonify({"version": "1.0", "response": {}})
     if rtype != "IntentRequest":
@@ -261,14 +274,15 @@ def alexa(secret: str):
         handle_with_deadline("pause", 3)
         return jsonify(alexa_response("Stopped."))
     if name == "AMAZON.FallbackIntent":
-        return jsonify(alexa_response("Sorry, I missed that. Could you say it another way?", end_session=False,
-                                      reprompt="I'm listening."))
+        return jsonify(alexa_response("Sorry, say that again?", end_session=False, reprompt="I'm listening."))
 
     command = (intent_to_command(intent) or "").strip()
     if not command:
         return jsonify(alexa_response("Sorry, I didn't catch that.", end_session=False, reprompt="What should I do?"))
     session = body.get("session", {})
-    sess = get_session(session.get("sessionId"))
+    user_id = (body.get("context", {}).get("System", {}).get("user", {}).get("userId")
+               or session.get("user", {}).get("userId") or session.get("sessionId"))
+    sess = get_session(user_id)
     late = take_late_answer(sess)
     chat = name in CHAT_INTENTS or name in ("AMAZON.YesIntent", "AMAZON.NoIntent")
     print(f"[alexa] {name}: {command!r}{'  (chat - AI answers, no browser)' if chat else ''}")
