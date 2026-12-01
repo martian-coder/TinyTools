@@ -143,7 +143,8 @@ def _user_text(command: str, tabs: list[dict], history) -> str:
 
 CHAT_NOTE = ("\n\nThis is a question or chat, not a browser command: answer it yourself in say() only "
              "(1 to 3 short spoken sentences). Do not open, search or play anything. If it is about the "
-             "open tabs, answer from the tab list above.")
+             "open tabs, answer from the tab list above. If it asks for the PC's volume level, call "
+             "system with action get_volume (that is the only system action allowed here) and say nothing else.")
 
 
 def plan(command: str, tabs: list[dict], history=(), chat: bool = False) -> list[tuple[str, dict]]:
@@ -154,6 +155,8 @@ def plan(command: str, tabs: list[dict], history=(), chat: bool = False) -> list
     quick = rule_plan(command, tabs)
     if not chat and len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab", "system", "close_tabs"}:
         return quick  # exact control phrase: skip the model round-trip
+    if chat and quick == [("system", {"action": "get_volume", "level": -1})]:
+        return quick  # "what's the (PC) volume?" - reading it is safe in chat
     client = _get_client()
     try:
         if client is not None:
@@ -175,8 +178,8 @@ def claude_plan(client: anthropic.Anthropic, command: str, tabs: list[dict], his
         model=MODEL,
         max_tokens=2048,
         system=SYSTEM,
-        tools=[t for t in TOOLS if t["name"] == "say"] if chat else TOOLS,
-        tool_choice={"type": "tool", "name": "say"} if chat else {"type": "auto"},
+        tools=[t for t in TOOLS if t["name"] in ("say", "system")] if chat else TOOLS,
+        tool_choice={"type": "any"} if chat else {"type": "auto"},
         output_config={"effort": "low"},  # voice commands are simple; keep latency down
         messages=[{
             "role": "user",
@@ -226,7 +229,7 @@ def gemini_plan(key: str, command: str, tabs: list[dict], history=(), chat: bool
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": _user_text(command, tabs, history) + (CHAT_NOTE if chat else "")}]}],
-        "tools": _gemini_tools({"say"} if chat else None),
+        "tools": _gemini_tools({"say", "system"} if chat else None),
         "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},  # always answer with tool calls (say() included)
         # Gemini 3 thinks at "high" by default, which is too slow for Alexa's ~8 s limit.
         "generationConfig": {"thinkingConfig": {"thinkingLevel": os.environ.get("GEMINI_THINKING", "low")}},
@@ -317,6 +320,8 @@ def _match_tab(target: str, tabs: list[dict]) -> int | None:
 
 def rule_plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     c = re.sub(r"[^\w\s.'-]", "", command.lower()).strip()
+    c = re.sub(r"\bp\.? ?c\.?(?=\s|$)", "pc", c)  # Alexa writes "PC" as "p. c."
+    c = re.sub(r"^what(?:'s| is)? the (?:pc |computer |system )?volume(?: level)?$", "what's the volume", c)
     c = re.sub(r"^(please|can you|could you|now)\s+", "", c)
 
     if c in SYSTEM_WORDS:

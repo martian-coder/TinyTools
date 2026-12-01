@@ -50,13 +50,16 @@ _pool = ThreadPoolExecutor(max_workers=4)
 _PROBLEM_MARKERS = ("nothing is playing", "couldn't", "i can only", "sorry", "make sure you're signed in")
 
 
-def run_actions(actions: list[tuple[str, dict]]) -> str:
+def run_actions(actions: list[tuple[str, dict]], chat: bool = False) -> str:
     """Run the actions; the AI's say() line is what Alexa speaks unless something went wrong."""
     replies, spoken, problems = [], [], []
     for name, args in actions:
         if name == "say":
             spoken.append(args.get("text", "").strip())
             continue
+        if chat and not (name == "system" and args.get("action") == "get_volume"):
+            print(f"[cmd] ignoring {name} {args} in chat mode", file=sys.stderr)
+            continue  # questions may read the volume but never change anything
         if name in ("system", "open_app"):  # PC-level actions don't need the browser thread
             try:
                 reply = (system_control.system(args.get("action", ""), int(args.get("level", -1)))
@@ -99,7 +102,7 @@ def handle_command(command: str, history=(), chat: bool = False) -> str:
     tabs = browser.run(lambda b: b.tabs()).result(timeout=20)  # chat can answer "which tabs are open?"
     actions = brain.plan(command, tabs, history, chat=chat)
     print(f"[cmd] {command!r} -> {actions}  ({time.time() - t0:.1f}s to plan)")
-    reply = run_actions(actions)
+    reply = run_actions(actions, chat)
     print(f"[cmd] done in {time.time() - t0:.1f}s: {reply}")
     return reply
 
