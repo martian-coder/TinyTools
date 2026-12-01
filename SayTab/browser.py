@@ -415,6 +415,34 @@ class BrowserController:
             self._show(self.active_page())
         return f"Closed {_short_title(title) or 'the tab'}."
 
+    def close_tabs(self, which: str, match: str = "") -> str:
+        """which: "matching" (title/URL contains match), "others" (all but the front tab), "all"."""
+        pages = self.pages()
+        active = self.active_page()
+        m = match.lower().strip()
+        if which == "others":
+            victims = [p for p in pages if p != active]
+        elif which == "all":
+            victims = list(pages)
+        else:
+            def hay(p):
+                try:
+                    return (p.title() + " " + p.url).lower()
+                except Exception:
+                    return p.url.lower()
+            victims = [p for p in pages if m and m in hay(p)]
+        if not victims:
+            return f"There are no {match} tabs open." if m else "There are no other tabs to close."
+        keep_alive = len(victims) == len(pages)
+        for p in victims[:-1] if keep_alive else victims:
+            p.close()
+        if keep_alive:
+            victims[-1].goto("about:blank")  # keep Chrome running
+        else:
+            self._show(self.active_page())
+        n = len(victims)
+        return f"Closed {n} tab{'s' if n != 1 else ''}."
+
     def new_tab(self) -> str:
         page = self._context().new_page()
         page.goto("https://www.google.com", wait_until="domcontentloaded")

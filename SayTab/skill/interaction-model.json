@@ -174,6 +174,318 @@
           ]
         },
         {
+          "name": "CmdPcIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pc {text}"
+          ]
+        },
+        {
+          "name": "CmdComputerIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "computer {text}"
+          ]
+        },
+        {
+          "name": "CmdSystemIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "system {text}"
+          ]
+        },
+        {
+          "name": "CmdLaptopIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "laptop {text}"
+          ]
+        },
+        {
+          "name": "CmdDesktopIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "desktop {text}"
+          ]
+        },
+        {
+          "name": "CmdWindowsIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "windows {text}"
+          ]
+        },
+        {
+          "name": "CmdTurnUpIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "turn up {text}"
+          ]
+        },
+        {
+          "name": "CmdTurnDownIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "turn down {text}"
+          ]
+        },
+        {
+          "name": "CmdVolumeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "volume {text}"
+          ]
+        },
+        {
+          "name": "CmdSoundIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "sound {text}"
+          ]
+        },
+        {
+          "name": "CmdMuteIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "mute {text}"
+          ]
+        },
+        {
+          "name": "CmdUnmuteIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "unmute {text}"
+          ]
+        },
+        {
+          "name": "CmdLockIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "lock {text}"
+          ]
+        },
+        {
+          "name": "CmdMinimizeIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "minimize {text}"
+          ]
+        },
+        {
+          "name": "CmdCloseAllIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "close all {text}"
+          ]
+        },
+        {
+          "name": "CmdCloseTheOtherIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "close the other {text}"
+          ]
+        },
+        {
+          "name": "CmdCloseOtherIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "close other {text}"
+          ]
+        },
+        {
+          "name": "CmdOpenTheAppIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "open the app {text}"
+          ]
+        },
+        {
+          "name": "CmdStartTheAppIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "start the app {text}"
+          ]
+        },
+        {
+          "name": "CmdLaunchTheAppIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "launch the app {text}"
+          ]
+        },
+        {
+          "name": "CmdNextTrackIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "next track {text}"
+          ]
+        },
+        {
+          "name": "CmdPreviousTrackIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "previous track {text}"
+          ]
+        },
+        {
+          "name": "CmdMyPcIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "my pc {text}"
+          ]
+        },
+        {
+          "name": "CmdThePcIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "the pc {text}"
+          ]
+        },
+        {
+          "name": "CmdTheComputerIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "the computer {text}"
+          ]
+        },
+        {
+          "name": "CmdListIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "list {text}"
+          ]
+        },
+        {
           "name": "AskWhatIntent",
           "slots": [
             {
@@ -289,7 +601,8 @@
           "samples": [
             "which {question}",
             "which is {question}",
-            "which one {question}"
+            "which one {question}",
+            "which tabs {question}"
           ]
         },
         {

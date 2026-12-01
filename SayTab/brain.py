@@ -29,6 +29,10 @@ fix obvious misspellings of song, artist and site names. \
 Play songs and videos on YouTube unless the user names Spotify or YouTube Music. \
 For "open X", prefer switching to an already open tab that matches X; otherwise open it. \
 Use tab indexes from the provided tab list. \
+You also control the PC: "volume", "sound", "louder", "mute" mean the PC's master volume (system tool) \
+unless the user says the video or the tab; "set volume to 30" uses set_volume with level 30. \
+Use system play_pause/next_track for music playing in desktop apps; use media for browser tabs. \
+"Which tabs are open?" -> list the open tab titles briefly in say() (short names, numbered). \
 Alexa reads your say() text out loud, so ALWAYS finish with exactly one say() call: one short, \
 warm, natural sentence (under 20 words) like a friend helping out, e.g. "Sure, here's Kesariya by \
 Arijit Singh." or "Done, I've closed Gmail and opened GitHub for you." Mention the song or site in \
@@ -75,6 +79,19 @@ TOOLS = [
     _tool("navigate", "Navigate or scroll the current tab.",
           {"action": {"type": "string", "enum": ["back", "forward", "reload", "scroll_down", "scroll_up", "top"]}},
           ["action"]),
+    _tool("close_tabs", "Close several tabs at once: every tab whose title/URL contains `match` "
+          "(which=matching), every tab except the front one (others), or all tabs (all).",
+          {"which": {"type": "string", "enum": ["matching", "others", "all"]}, "match": {"type": "string"}},
+          ["which", "match"]),
+    _tool("system", "Control the Windows PC itself: master sound volume (level 0-100 for set_volume, else -1), "
+          "system-wide media keys that work for any app (Spotify app, VLC...), lock the screen, show the desktop.",
+          {"action": {"type": "string", "enum": [
+              "volume_up", "volume_down", "set_volume", "get_volume", "mute", "unmute",
+              "play_pause", "next_track", "previous_track", "lock_screen", "show_desktop"]},
+           "level": {"type": "integer"}},
+          ["action", "level"]),
+    _tool("open_app", "Open a desktop app or Windows settings page by its name (e.g. Notepad, Calculator, "
+          "Spotify, VS Code, File Explorer, Settings, Bluetooth, Wi-Fi).", {"name": {"type": "string"}}, ["name"]),
     _tool("say", "Reply to the user without doing anything in the browser.", {"text": {"type": "string"}}, ["text"]),
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
@@ -125,7 +142,8 @@ def _user_text(command: str, tabs: list[dict], history) -> str:
 
 
 CHAT_NOTE = ("\n\nThis is a question or chat, not a browser command: answer it yourself in say() only "
-             "(1 to 3 short spoken sentences). Do not open, search or play anything.")
+             "(1 to 3 short spoken sentences). Do not open, search or play anything. If it is about the "
+             "open tabs, answer from the tab list above.")
 
 
 def plan(command: str, tabs: list[dict], history=(), chat: bool = False) -> list[tuple[str, dict]]:
@@ -134,7 +152,7 @@ def plan(command: str, tabs: list[dict], history=(), chat: bool = False) -> list
     chat=True (Alexa heard a question / small talk): the AI may only answer out loud.
     """
     quick = rule_plan(command, tabs)
-    if not chat and len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab"}:
+    if not chat and len(quick) == 1 and quick[0][0] in {"media", "navigate", "new_tab", "system", "close_tabs"}:
         return quick  # exact control phrase: skip the model round-trip
     client = _get_client()
     try:
@@ -256,12 +274,26 @@ MEDIA_WORDS = {
     "resume": "play", "play": "play", "continue": "play", "unpause": "play",
     "next": "next", "skip": "next", "next song": "next", "next video": "next",
     "previous": "previous", "previous song": "previous",
-    "mute": "mute", "unmute": "unmute",
-    "volume up": "volume_up", "louder": "volume_up", "turn it up": "volume_up",
-    "volume down": "volume_down", "quieter": "volume_down", "turn it down": "volume_down",
+    "mute the video": "mute", "unmute the video": "unmute",
     "full screen": "fullscreen", "fullscreen": "fullscreen", "exit full screen": "exit_fullscreen",
     "restart": "restart", "start over": "restart",
     "skip ahead": "skip_forward", "fast forward": "skip_forward", "rewind": "skip_back",
+}
+# PC-wide controls (master volume, media keys for any app, lock, desktop).
+SYSTEM_WORDS = {
+    "volume up": "volume_up", "louder": "volume_up", "turn it up": "volume_up", "pc volume up": "volume_up",
+    "computer volume up": "volume_up", "turn up the volume": "volume_up", "increase the volume": "volume_up",
+    "volume down": "volume_down", "quieter": "volume_down", "turn it down": "volume_down",
+    "pc volume down": "volume_down", "computer volume down": "volume_down", "turn down the volume": "volume_down",
+    "lower the volume": "volume_down", "decrease the volume": "volume_down",
+    "mute": "mute", "pc mute": "mute", "mute the pc": "mute", "mute the computer": "mute", "mute pc": "mute",
+    "unmute": "unmute", "pc unmute": "unmute", "unmute the pc": "unmute", "unmute the computer": "unmute",
+    "what's the volume": "get_volume", "what is the volume": "get_volume",
+    "lock the pc": "lock_screen", "lock the computer": "lock_screen", "lock pc": "lock_screen",
+    "lock my pc": "lock_screen", "lock screen": "lock_screen", "lock the screen": "lock_screen",
+    "show desktop": "show_desktop", "show the desktop": "show_desktop", "minimize all": "show_desktop",
+    "minimize everything": "show_desktop",
+    "next track": "next_track", "previous track": "previous_track",
 }
 NAV_WORDS = {"go back": "back", "back": "back", "go forward": "forward", "forward": "forward",
              "reload": "reload", "refresh": "reload", "scroll down": "scroll_down", "scroll up": "scroll_up",
@@ -287,6 +319,11 @@ def rule_plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     c = re.sub(r"[^\w\s.'-]", "", command.lower()).strip()
     c = re.sub(r"^(please|can you|could you|now)\s+", "", c)
 
+    if c in SYSTEM_WORDS:
+        return [("system", {"action": SYSTEM_WORDS[c], "level": -1})]
+    m = re.match(r"^(?:set |change )?(?:the )?(?:pc |computer |system )?volume (?:to |at )?(\d{1,3})(?: percent| %)?$", c)
+    if m:
+        return [("system", {"action": "set_volume", "level": int(m.group(1))})]
     if c in MEDIA_WORDS:
         return [("media", {"action": MEDIA_WORDS[c]})]
     if c in NAV_WORDS:
@@ -307,6 +344,15 @@ def rule_plan(command: str, tabs: list[dict]) -> list[tuple[str, dict]]:
     if m:
         idx = _match_tab(m.group(1), tabs)
         return [("switch_tab", {"index": idx})] if idx is not None else [("open_website", {"target": m.group(1)})]
+    m = re.match(r"^close (?:all )?(?:the )?other tabs$", c)
+    if m:
+        return [("close_tabs", {"which": "others", "match": ""})]
+    m = re.match(r"^close all (?:the )?(.+?) tabs$", c)
+    if m:
+        return [("close_tabs", {"which": "matching", "match": m.group(1)})]
+    m = re.match(r"^(?:open|launch|start) (?:the )?(.+?) app$", c)
+    if m:
+        return [("open_app", {"name": m.group(1)})]
     m = re.match(r"^close\s+(.+)$", c)
     if m:
         idx = _match_tab(m.group(1), tabs)

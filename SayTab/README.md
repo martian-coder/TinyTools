@@ -26,6 +26,11 @@ Alexa custom skill ──HTTPS──► Cloudflare tunnel ──► server.py on
 | "…to **close** this tab" / "…close YouTube" | Closes a tab |
 | "…to **search for** flights to Goa" | Google search in a new tab |
 | "…to **go back**", "…**scroll down**", "…**reload**", "…**new tab**" | Page navigation |
+| "…**PC volume up**" / "…**PC volume down**" / "…**set the volume to 30**" / "…**mute the PC**" | PC master volume (say "PC" — plain "volume up" changes the Echo's own volume) |
+| "…**next track**", "…**PC play pause**" | Media keys: also control the Spotify app, VLC, etc. |
+| "…**which tabs are open**?", "…**close all YouTube tabs**", "…**close the other tabs**" | Tab overview and bulk closing |
+| "…**open the Notepad app**", "…open Calculator / Spotify / Settings / Bluetooth" | Opens desktop apps (Start-menu apps and Windows settings) |
+| "…**lock the computer**", "…**show the desktop**" | Windows |
 | "Alexa, **open my browser**" → then just say commands, one after another | Conversation mode (say "stop" to end) |
 | "Alexa, ask my browser **what**/**who**/**why**/**how** …", "…**tell me about** black holes" | Chat: a short spoken answer from the AI, then follow-ups ("and how old is he?") |
 
@@ -110,6 +115,7 @@ curl.exe -X POST http://127.0.0.1:5005/command -d "play kesariya"
 | `brain.py` | Claude or Gemini tool call (sentence + open tabs → actions) and the no-key fallback parser |
 | `browser.py` | Chrome control over DevTools (play, media keys, tabs, navigation) |
 | `config.py` | `.env` loading/creation |
+| `system_control.py` | Windows controls: master volume (pycaw), media keys, apps, lock screen, show desktop |
 | `alexa_api.py` | One-time Amazon sign-in and automatic endpoint update (Alexa Skill Management API) |
 | `skill/interaction-model.json` | Paste into the Alexa console |
 | `start.ps1` | One-command Windows launcher with the tunnel |

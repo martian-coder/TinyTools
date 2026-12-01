@@ -31,6 +31,7 @@ for _stream in (sys.stdout, sys.stderr):  # song titles in any script; never cra
 from flask import Flask, abort, jsonify, request  # noqa: E402
 
 import brain  # noqa: E402
+import system_control  # noqa: E402
 from browser import BrowserController  # noqa: E402
 
 PORT = int(os.environ.get("PORT", "5005"))
@@ -56,6 +57,17 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
         if name == "say":
             spoken.append(args.get("text", "").strip())
             continue
+        if name in ("system", "open_app"):  # PC-level actions don't need the browser thread
+            try:
+                reply = (system_control.system(args.get("action", ""), int(args.get("level", -1)))
+                         if name == "system" else system_control.open_app(args.get("name", "")))
+            except Exception as e:
+                print(f"[cmd] {name} failed: {type(e).__name__}: {e}", file=sys.stderr)
+                reply = "Sorry, I couldn't do that on the PC."
+            replies.append(reply)
+            if any(m in reply.lower() for m in _PROBLEM_MARKERS):
+                problems.append(reply)
+            continue
         fn = {
             "play": lambda b, a: b.play(a["query"], a.get("site", "youtube")),
             "open_website": lambda b, a: b.open_url(a["target"]),
@@ -64,6 +76,7 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
             "close_tab": lambda b, a: b.close_tab(int(a.get("index", -1))),
             "new_tab": lambda b, a: b.new_tab(),
             "media": lambda b, a: b.media(a["action"]),
+            "close_tabs": lambda b, a: b.close_tabs(a.get("which", "matching"), a.get("match", "")),
             "navigate": lambda b, a: b.navigate(a["action"]),
         }[name]
         try:
@@ -83,7 +96,7 @@ def run_actions(actions: list[tuple[str, dict]]) -> str:
 
 def handle_command(command: str, history=(), chat: bool = False) -> str:
     t0 = time.time()
-    tabs = [] if chat else browser.run(lambda b: b.tabs()).result(timeout=20)
+    tabs = browser.run(lambda b: b.tabs()).result(timeout=20)  # chat can answer "which tabs are open?"
     actions = brain.plan(command, tabs, history, chat=chat)
     print(f"[cmd] {command!r} -> {actions}  ({time.time() - t0:.1f}s to plan)")
     reply = run_actions(actions)
@@ -161,6 +174,12 @@ def _talk_intent_name(prefix: str) -> str:
 
 
 TALK_INTENTS = {_talk_intent_name(w): w for w in TALK_STARTERS}
+
+# PC/browser command starters ("PC volume up", "close all YouTube tabs", "lock the computer"):
+# like the talk starters, the intent name gives back the words the slot drops, but these are
+# commands, so the AI may act (they are not chat).
+CMD_STARTERS = ["pc", "computer", "system", "laptop", "desktop", "windows", "turn up", "turn down", "volume", "sound", "mute", "unmute", "lock", "minimize", "close all", "close the other", "close other", "open the app", "start the app", "launch the app", "next track", "previous track", "my pc", "the pc", "the computer", "list"]
+CMD_INTENTS = {"Cmd" + _talk_intent_name(w)[4:]: w for w in CMD_STARTERS}
 CHAT_INTENTS.update(TALK_INTENTS)
 
 
@@ -193,6 +212,8 @@ def intent_to_command(intent: dict) -> str | None:
         return slots.get("command", "")
     if name in CHAT_INTENTS:
         return f"{CHAT_INTENTS[name]} {slots.get('question') or slots.get('text') or ''}".strip()
+    if name in CMD_INTENTS:
+        return f"{CMD_INTENTS[name]} {slots.get('text', '')}".strip()
     if name in ("AMAZON.YesIntent", "AMAZON.NoIntent"):
         return "yes" if name == "AMAZON.YesIntent" else "no"
     return {
