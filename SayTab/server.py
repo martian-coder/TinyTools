@@ -225,9 +225,11 @@ def intent_to_command(intent: dict) -> str | None:
     }.get(name)
 
 
-# A reprompt that says nothing: Alexa just reopens the microphone for another ~8 seconds
-# instead of interrupting with "Anything else?". Set QUIET_REPROMPT=0 in .env for a spoken one.
+# A barely-there reprompt: after ~8 s of silence Alexa says a soft "Hmm?" and listens ~8 s more,
+# instead of "Anything else?". (Alexa rejects a reprompt that is only a pause, so it can't be silent.)
+# Set QUIET_REPROMPT=0 in .env for the spoken one, or REPROMPT_TEXT to change the word.
 QUIET_REPROMPT = os.environ.get("QUIET_REPROMPT", "1") != "0"
+REPROMPT_TEXT = os.environ.get("REPROMPT_TEXT", "Hmm?")
 SILENT = object()
 
 
@@ -238,7 +240,7 @@ def alexa_response(text: str, end_session: bool = True, reprompt=None) -> dict:
     }
     if reprompt and not end_session:
         if reprompt is SILENT or QUIET_REPROMPT:
-            speech = {"type": "SSML", "ssml": '<speak><break time="1s"/></speak>'}
+            speech = {"type": "PlainText", "text": REPROMPT_TEXT}
         else:
             speech = {"type": "PlainText", "text": reprompt}
         resp["reprompt"] = {"outputSpeech": speech}
