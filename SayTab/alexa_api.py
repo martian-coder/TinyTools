@@ -190,9 +190,27 @@ def update_endpoint(uri: str) -> None:
     print("Alexa endpoint update sent (still processing on Amazon's side).")
 
 
+def show() -> None:
+    """Print the skill's endpoint settings exactly as Amazon stores them (for troubleshooting)."""
+    load_env()
+    skill = os.environ.get("ALEXA_SKILL_ID", "")
+    token = access_token()
+    _, headers, body = _smapi("GET", f"/v1/skills/{skill}/stages/development/manifest", token)
+    custom = body.get("manifest", {}).get("apis", {}).get("custom", {})
+    print(json.dumps({"apis.custom": custom, "manifestVersion": body.get("manifest", {}).get("manifestVersion"),
+                      "etag": headers.get("ETag")}, indent=2))
+    try:
+        _, _, status = _smapi("GET", f"/v1/skills/{skill}/status?resource=manifest", token)
+        print(json.dumps(status, indent=2)[:1500])
+    except SmapiError as e:
+        print(f"(status unavailable: {e})")
+
+
 def main(argv: list[str]) -> int:
     try:
-        if argv[:1] == ["login"]:
+        if argv[:1] == ["show"]:
+            show()
+        elif argv[:1] == ["login"]:
             login()
         elif argv[:1] == ["update-endpoint"] and len(argv) == 2:
             update_endpoint(argv[1])
