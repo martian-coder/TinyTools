@@ -1,0 +1,17 @@
+{
+  "duration": 26,
+  "beats": [
+    {"t": 2.6, "op": "isolate", "a": "clawL"},
+    {"t": 5.4, "op": "display", "a": "labels"},
+    {"t": 6.6, "op": "isolate", "a": "tail"},
+    {"t": 10.2, "op": "isolate", "a": "legL2"},
+    {"t": 13.4, "op": "isolate", "a": "hero"},
+    {"t": 13.9, "op": "walk", "a": "on"},
+    {"t": 15.6, "op": "display", "a": "trace"},
+    {"t": 18.0, "op": "walk", "a": "off"},
+    {"t": 18.5, "op": "isolate", "a": "strike"},
+    {"t": 21.0, "op": "display", "a": "exploded"},
+    {"t": 23.4, "op": "display", "a": "exploded"},
+    {"t": 23.9, "op": "isolate", "a": "hero"}
+  ]
+}

@@ -32,3 +32,6 @@ venv/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# ── teardown (upstream clone of github.com/elvarofficial/teardown; our sims live in teardown-sims/) ──
+teardown/
