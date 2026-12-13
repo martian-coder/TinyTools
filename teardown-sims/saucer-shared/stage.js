@@ -96,6 +96,27 @@ export function createSaucerStage({canvas}) {
   sun.shadow.normalBias = 0.0015;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight('#fffdf8', '#d6cfc4', 0.75));
+  // the gravity drive's glow, thrown down onto the floor
+  const drive = new THREE.SpotLight('#ff6a32', 2.2, 1.2, 0.75, 1, 1.2);
+  drive.position.set(0, 0.36, 0);
+  drive.target.position.set(0, 0, 0);
+  scene.add(drive, drive.target);
+  // and a soft orange pool on the floor under it (the floor shader is unlit, so the glow is painted on)
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 1.4),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {uC: {value: new THREE.Color('#ff7a45')}},
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv - 0.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uC; varying vec2 vU; void main(){ float r = length(vU) * 2.0; float a = 0.55 * exp(-r * r * 7.0) + 0.12 * exp(-r * r * 2.0); gl_FragColor = vec4(uC, a); }',
+    }),
+  );
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.0015;
+  pool.renderOrder = 2;
+  scene.add(pool);
 
   const floorMat = new THREE.ShaderMaterial({
     vertexShader: FLOOR_VERT,

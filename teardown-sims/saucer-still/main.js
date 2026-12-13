@@ -4,8 +4,8 @@ import {createSaucerStage} from '../saucer-shared/stage.js';
 
 const D2R = Math.PI / 180;
 const SHOTS = [
-  {cam: {tx: 0, ty: 0.19, tz: 0, az: 32, el: 14, d: 1.62, sx: 0, sy: 18}, ex: 0, tag: 'ASSEMBLED · LANDED', sub: '12 + 12 ARMOUR PETALS · 4 LIFT FANS · 14 RIM THRUSTERS · 4 LEGS'},
-  {cam: {tx: 0, ty: 0.36, tz: 0, az: 28, el: 28, d: 2.7, sx: 0, sy: 8}, ex: 1, tag: 'EXPLODED · ALL ASSEMBLIES', sub: 'SPOKED FRAME · REACTOR CORE · GEAR COLLAR · DOME · MAIN ENGINE'},
+  {cam: {tx: 0, ty: 0.42, tz: 0, az: 32, el: 17, d: 1.8, sx: 0, sy: -10}, ex: 0, tag: 'HOVERING · DRIVE ACTIVE', sub: 'HALO RING · 4 VECTORED NACELLES · GYRO CORE · GRAVITY DRIVE'},
+  {cam: {tx: 0, ty: 0.48, tz: 0, az: 4, el: 21, d: 2.75, sx: 0, sy: 4}, ex: 1, tag: 'EXPLODED · ALL ASSEMBLIES', sub: 'TRUSS FRAME · PLANETARY GEARS · 3-AXIS GIMBAL · 4-STAGE DRIVE STACK'},
 ];
 
 runSim({duration: 2, fps: 60, theme: 'light', hud: {enabled: false, title: 'halo', subtitle: ''}, director: {enabled: false}, watermark: ''}, async ({canvas, capture}) => {
@@ -14,9 +14,9 @@ runSim({duration: 2, fps: 60, theme: 'light', hud: {enabled: false, title: 'halo
   resize();
   const ov = document.createElement('div');
   ov.style.cssText = 'position:absolute;left:0;top:0;width:1600px;height:900px;pointer-events:none;font-family:"JetBrains Mono",monospace;color:#1d1d1f';
-  ov.innerHTML = `<div style="position:absolute;left:56px;top:48px;display:flex;gap:14px;align-items:center"><div style="background:#e8512a;color:#fff;font:700 13px/1 Inter,sans-serif;padding:10px 12px;letter-spacing:1px">SD-1</div><div><div style="font:800 26px/1 Inter,sans-serif;letter-spacing:-.5px">Halo SD-1 <span style="color:#e8512a">/</span></div><div style="font-size:10px;letter-spacing:2px;color:#8a857e;margin-top:6px">MECHANICAL SAUCER · LOOK DEVELOPMENT</div></div></div>
+  ov.innerHTML = `<div style="position:absolute;left:56px;top:48px;display:flex;gap:14px;align-items:center"><div style="background:#e8512a;color:#fff;font:700 13px/1 Inter,sans-serif;padding:10px 12px;letter-spacing:1px">SD-1</div><div><div style="font:800 26px/1 Inter,sans-serif;letter-spacing:-.5px">Halo SD-1 <span style="color:#e8512a">/</span></div><div style="font-size:10px;letter-spacing:2px;color:#8a857e;margin-top:6px">MECHANICAL SAUCER · LOOK DEVELOPMENT · REV B</div></div></div>
   <div style="position:absolute;left:56px;bottom:52px"><div style="font-size:10px;letter-spacing:2px;color:#8a857e">VIEW</div><div id="tag" style="font:800 30px/1.1 Inter,sans-serif;color:#e8512a;margin-top:6px"></div><div id="sub" style="font-size:10px;letter-spacing:1.6px;color:#8a857e;margin-top:8px"></div></div>
-  <div style="position:absolute;right:56px;bottom:52px;font-size:10px;letter-spacing:2px;color:#8a857e;text-align:right">Ø 704 MM · 6.8 KG<br>REV A</div>`;
+  <div style="position:absolute;right:56px;bottom:52px;font-size:10px;letter-spacing:2px;color:#8a857e;text-align:right">Ø 820 MM · 7.4 KG<br>REV B</div>`;
   document.getElementById('app').appendChild(ov);
   return {
     resize,

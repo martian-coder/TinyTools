@@ -6,7 +6,7 @@ Machine simulators built with the open-source [teardown](https://github.com/elva
 |---|---|
 | `scorpion-*` | Telson SC-8 robotic scorpion, v1 (film + interactive live page) |
 | `scorpion2-*` | Telson SC-8 v2: denser machined detail, tail loop and cameras matched to the reference GIF |
-| `saucer-*` | Halo SD-1 mechanical flying saucer, look-development stills (assembled + exploded) |
+| `saucer-*` | Halo SD-1 mechanical flying saucer, look-development stills. Rev B (current): hovering, halo ring, gimbal nacelles, gyro core, gravity drive. Rev A renders kept in `renders/saucer-*.png` |
 | `renders/` | Review renders: saucer stills, scorpion v2 beat sheet |
 
 ## Build
