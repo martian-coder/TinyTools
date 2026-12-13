@@ -23,7 +23,7 @@ export const AD = {
   sectors: 8, // upper hull armour sectors, 45° each, centred on 0°, 45°, ...
   // cutaway: how far each sector opens (by its centre angle). 225/270 lift fully on their struts, 90 part-way, and the
   // front sector (0) retracts out along its radius so the core shows (ref 01)
-  open: {0: 1, 90: 0.6, 225: 1, 270: 1},
+  open: {0: 1, 90: 0.3, 225: 1, 270: 1},
   crownLift: 150, // the upper carapace rises this far in cutaway
   sectorLift: 95,
   sectorOut: 26,
@@ -31,8 +31,8 @@ export const AD = {
   statorRpm: 12400, // the stator's real speed; drawn strobed 1 : 800 so the fins read
   strobe: 800,
   coreHz: 400, // induction frequency
-  coils: 24, // radial pole coils, 3 between each pair of the 8 orange bracket housings
-  housings: 8,
+  coils: 30, // copper windings in dark titanium slots, 6 orange housings on the outer ring
+  housings: 6,
   thrusters: 8,
   massKg: 7.4,
 };

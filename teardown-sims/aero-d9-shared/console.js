@@ -21,7 +21,7 @@ const CSS = `
 .sm{position:absolute;font:500 10.5px Inter,sans-serif;letter-spacing:.8px;color:${C.ink2};white-space:nowrap}
 .bt{position:absolute;height:22px;display:flex;align-items:center;justify-content:center;border:1px solid ${C.faint};border-radius:4px;background:#fdfcfa;font:500 10.2px Inter,sans-serif;letter-spacing:.7px;color:${C.ink};white-space:nowrap;box-sizing:border-box}
 .tag{position:absolute;height:17px;padding:0 7px;border-radius:9px;font:600 9px Inter,sans-serif;letter-spacing:.8px;display:flex;align-items:center;justify-content:center;white-space:nowrap;box-sizing:border-box}
-.cl{position:absolute;white-space:nowrap;font:500 11.5px Inter,sans-serif;letter-spacing:1px;color:${C.ink2};background:rgba(246,244,239,.82);padding:1px 5px;margin:-1px 0 0 -5px;border-radius:2px}
+.cl{position:absolute;white-space:nowrap;font:600 11.5px Inter,sans-serif;letter-spacing:1px;color:${C.ink};background:rgba(246,244,239,.82);padding:1px 5px;margin:-1px 0 0 -5px;border-radius:2px}
 .cx{position:absolute;white-space:nowrap}
 .cx b{display:block;font:600 12.4px Inter,sans-serif;letter-spacing:1px;color:${C.ink}}
 .cx b em{font-style:normal;color:${C.ink2};margin-right:6px;font-weight:500}
@@ -109,7 +109,7 @@ export function createConsole(app) {
     const ws = [43, 51, 54, 58];
     let x = c7.X + 13;
     DISPLAY.forEach((k, i) => {
-      btn[k] = add(`<div class="bt" style="left:${x}px;top:${c7.Y + 44}px;width:${ws[i]}px;font-size:8.2px;letter-spacing:.2px;height:20px">${DISPLAY_LABEL[k]}</div>`);
+      btn[k] = add(`<div class="bt" style="left:${x}px;top:${c7.Y + 42}px;width:${ws[i]}px;font-size:8.2px;letter-spacing:.2px;height:22px;line-height:1;padding:0;overflow:visible">${DISPLAY_LABEL[k]}</div>`);
       x += ws[i] + 3;
     });
   }
@@ -335,14 +335,14 @@ export function createConsole(app) {
         if (c.kind === 'x') {
           const right = lx > ax;
           const kx = right ? lx - 10 : lx + c.w + 10;
-          lh += `<polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${(kx + (right ? -26 : 26)).toFixed(1)},${(ly + 8).toFixed(1)} ${kx.toFixed(1)},${(ly + 8).toFixed(1)}" fill="none" stroke="${C.ink2}" stroke-width=".8" opacity="${op}"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2" fill="${C.ink2}" opacity="${op}"/>`;
+          lh += `<polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${(kx + (right ? -26 : 26)).toFixed(1)},${(ly + 8).toFixed(1)} ${kx.toFixed(1)},${(ly + 8).toFixed(1)}" fill="none" stroke="${C.ink}" stroke-width="1" opacity="${op}"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.4" fill="${C.ink}" opacity="${op}"/>`;
           chh += `<div class="cx" style="left:${lx.toFixed(1)}px;top:${ly.toFixed(1)}px;opacity:${op}"><b><em>${c.n}</em>${c.name}</b>${c.sub ? `<span>• ${c.sub}</span>` : ''}</div>`;
         } else {
           const right = lx > ax;
           const ex = right ? lx - 6 : lx + c.w + 6;
           const ey = ly + 7;
           const mx = right ? ex - 22 : ex + 22;
-          lh += `<polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${mx.toFixed(1)},${ey.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${C.ink2}" stroke-width=".75" opacity="${op}"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="1.9" fill="${C.ink2}" opacity="${op}"/>`;
+          lh += `<polyline points="${ax.toFixed(1)},${ay.toFixed(1)} ${mx.toFixed(1)},${ey.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${C.ink}" stroke-width="1" opacity="${op}"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.4" fill="${C.ink}" opacity="${op}"/>`;
           chh += `<div class="cl" style="left:${lx.toFixed(1)}px;top:${ly.toFixed(1)}px;opacity:${op}">${c.name}</div>`;
         }
       }

@@ -40,8 +40,8 @@ export function createDiscStage({canvas}) {
   composer.addPass(new RenderPass(scene, camera));
   const gtao = new GTAOPass(scene, camera, 4, 4);
   gtao.output = GTAOPass.OUTPUT.Default;
-  gtao.blendIntensity = 0.8;
-  gtao.updateGtaoMaterial({radius: 0.04, distanceExponent: 1.4, thickness: 0.5, scale: 1.0, samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false});
+  gtao.blendIntensity = 1.0;
+  gtao.updateGtaoMaterial({radius: 0.055, distanceExponent: 1.3, thickness: 0.6, scale: 1.25, samples: 16, distanceFallOff: 1.0, screenSpaceRadius: false});
   gtao.updatePdMaterial({lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16});
   class Toggle extends Pass {
     constructor(fn) {
@@ -81,7 +81,7 @@ export function createDiscStage({canvas}) {
     env.add(g);
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(env, 0.02).texture;
-    scene.environmentIntensity = 1.0;
+    scene.environmentIntensity = 1.12;
     pm.dispose();
   }
   const sun = new THREE.DirectionalLight('#fffaf3', 2.2);
@@ -94,7 +94,24 @@ export function createDiscStage({canvas}) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.0015;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight('#fffdf8', '#d6cfc4', 0.75));
+  scene.add(new THREE.HemisphereLight('#fffdf8', '#cfc8bc', 0.62));
+  // a soft contact shadow pooled under the hovering disc (painted, so it stays soft at any shadow-map size)
+  const blobTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(40,34,28,0.55)');
+    gr.addColorStop(0.45, 'rgba(40,34,28,0.32)');
+    gr.addColorStop(1, 'rgba(40,34,28,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({map: blobTex, transparent: true, depthWrite: false, toneMapped: false}));
+  blob.position.y = 0.001;
+  blob.renderOrder = 1;
+  scene.add(blob);
     const floorMat = new THREE.ShaderMaterial({
     vertexShader: FLOOR_VERT,
     fragmentShader: FLOOR_FRAG,
@@ -106,7 +123,7 @@ export function createDiscStage({canvas}) {
   scene.add(floor);
   const shade = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 40),
-    new THREE.ShadowMaterial({color: COL.shadow, opacity: 0.2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8}),
+    new THREE.ShadowMaterial({color: COL.shadow, opacity: 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8}),
   );
   shade.rotation.x = -Math.PI / 2;
   shade.receiveShadow = true;
@@ -129,6 +146,10 @@ export function createDiscStage({canvas}) {
   // cam: target (tx, ty, tz) in metres, azimuth from +z toward +x, elevation (radians), distance, sx/sy screen shift
   const frame = (cam, ch) => {
     bot.update(ch);
+    // the contact pool fades and spreads as the stack rises for the exploded view
+    const h = bot.root.position.y;
+    blob.material.opacity = Math.max(0, Math.min(1, 1.25 - h * 1.1));
+    blob.scale.setScalar(0.8 + h * 0.5);
     const {tx, ty, tz, az, el, d} = cam;
     camera.position.set(tx + d * Math.cos(el) * Math.sin(az), ty + d * Math.sin(el), tz + d * Math.cos(el) * Math.cos(az));
     camera.lookAt(tx, ty, tz);

@@ -23,7 +23,7 @@ function copperMap() {
   const g = c.getContext('2d');
   for (let y = 0; y < 128; y++) {
     const k = y % 4;
-    g.fillStyle = k === 0 ? '#4a220c' : k === 1 ? '#9c5328' : k === 2 ? '#c27642' : '#7a3f1c';
+    g.fillStyle = k === 0 ? '#8a4a22' : k === 1 ? '#d08a52' : k === 2 ? '#f0b07a' : '#b56c38';
     g.fillRect(0, y, 8, 1);
   }
   copperTex = new THREE.CanvasTexture(c);
@@ -36,16 +36,16 @@ function copperMap() {
 const std = (o) => new THREE.MeshStandardMaterial({envMapIntensity: 0.55, ...o});
 export function makeMats() {
   return {
-    white: std({color: '#e9e9e6', roughness: 0.62, metalness: 0}),
-    white2: std({color: '#dcdcd9', roughness: 0.64, metalness: 0}),
+    white: std({color: '#E8E6E0', roughness: 0.66, metalness: 0}),
+    white2: std({color: '#dbd8d1', roughness: 0.68, metalness: 0}),
     seam: std({color: '#8e8c87', roughness: 0.7, metalness: 0}),
     vent: std({color: '#2a2c30', roughness: 0.6, metalness: 0.4}),
-    dark: std({color: '#3a3d42', roughness: 0.5, metalness: 0.72}),
-    ti: std({color: '#7e838a', roughness: 0.46, metalness: 0.78}),
-    ti2: std({color: '#55595f', roughness: 0.48, metalness: 0.75}),
+    dark: std({color: '#3a3d42', roughness: 0.52, metalness: 0.75, envMapIntensity: 0.8}),
+    ti: std({color: '#7e838a', roughness: 0.48, metalness: 0.8, envMapIntensity: 0.8}),
+    ti2: std({color: '#55595f', roughness: 0.5, metalness: 0.78, envMapIntensity: 0.8}),
     chrome: std({color: '#c9ccd1', roughness: 0.45, metalness: 0.92, envMapIntensity: 0.75}),
-    copper: std({color: '#ffffff', map: copperMap(), roughness: 0.45, metalness: 0.85, envMapIntensity: 0.7}),
-    copperPipe: std({color: '#b8693a', roughness: 0.45, metalness: 0.85}),
+    copper: std({color: '#ffffff', map: copperMap(), roughness: 0.35, metalness: 0.9, envMapIntensity: 1.0}),
+    copperPipe: std({color: '#b8693a', roughness: 0.38, metalness: 0.9, envMapIntensity: 0.9}),
     orange: std({color: ORANGE, roughness: 0.5, metalness: 0.15}),
     black: std({color: '#151619', roughness: 0.5, metalness: 0.3}),
     lens: std({color: '#07080a', roughness: 0.14, metalness: 0.6, envMapIntensity: 1.1}),
@@ -190,12 +190,31 @@ function buildSector(M, i) {
     const r = r0 + ((r1 - 6 - r0) * j) / 16;
     top.push([r, hullY(r)]);
   }
-  const lip = [[r1 - 2, hullY(r1) - 1.5], [r1, hullY(r1) - 5], [r1, hullY(r1) - 9], [r1 - 3, hullY(r1) - 11]];
-  const under = top.map(([r, y]) => [r, y - 7]).reverse();
+  const lip = [[r1 - 2, hullY(r1) - 1], [r1 - 0.4, hullY(r1) - 3.5], [r1, hullY(r1) - 6], [r1, hullY(r1) - 11], [r1 - 1.2, hullY(r1) - 13.5], [r1 - 4, hullY(r1) - 14]];
+  const TH = 12; // shell thickness, mm
+  const under = top.map(([r, y]) => [r, y - TH]).reverse();
   k.add(sector('hull', [...top, ...lip, ...under, top[0]].reverse(), phi0, dphi, 18), M.white);
   // the inner step ring (part of each sector), the perimeter stripe
-  k.add(sector('hullStep', [[r0, hullY(r0) - 7], [r0 + 10, hullY(r0) - 7], [r0 + 10, hullY(r0 + 10) + 2.2], [r0, hullY(r0) + 2.2], [r0, hullY(r0) - 7]], phi0, dphi, 10), M.white2);
-  k.add(sector('stripe', [[284, hullY(284) + 0.5], [290, hullY(290) + 0.5], [290, hullY(290) + 1.2], [284, hullY(284) + 1.2], [284, hullY(284) + 0.5]], phi0, dphi, 16), M.orange);
+  k.add(sector('hullStep', [[r0, hullY(r0) - TH], [r0 + 10, hullY(r0) - TH], [r0 + 10, hullY(r0 + 10) + 2.2], [r0, hullY(r0) + 2.2], [r0, hullY(r0) - TH]], phi0, dphi, 10), M.white2);
+  // a bevelled step at the rim: a raised ceramic band with a chamfered inner edge
+  k.add(sector('rimBand', [[268, hullY(268) - 0.5], [292, hullY(292) - 0.5], [292, hullY(292) + 1.8], [271, hullY(271) + 1.8], [268, hullY(268) - 0.5]].reverse(), phi0 + 0.3, dphi - 0.6, 16), M.white2);
+  // the structure under the skin: a stepped dark-gunmetal frame, a rim rib and three radial ribs
+  const frame = [];
+  for (let j = 0; j <= 10; j++) {
+    const r = r0 + 8 + ((r1 - 24 - r0 - 8) * j) / 10;
+    frame.push([r, hullY(r) - TH]);
+  }
+  const frameLow = frame.map(([r, y]) => [r, y - 4]).reverse();
+  k.add(sector('hullFrame', [...frame, ...frameLow, frame[0]].reverse(), phi0 + 1.6, dphi - 3.2, 12), M.dark);
+  k.add(sector('hullRib', [[r1 - 26, hullY(r1 - 26) - TH - 10], [r1 - 18, hullY(r1 - 18) - TH - 10], [r1 - 18, hullY(r1 - 18) - TH], [r1 - 26, hullY(r1 - 26) - TH], [r1 - 26, hullY(r1 - 26) - TH - 10]], phi0 + 1, dphi - 2, 12), M.ti2);
+  for (const da of [-15, 0, 15]) {
+    const a = polar(phiC + da, r0 + 16, hullY(r0 + 16) - TH - 8);
+    const b = polar(phiC + da, r1 - 22, hullY(r1 - 22) - TH - 8);
+    link(k, a, b, (L) => {
+      k.add(rbox(5, 9, L, 1.2), M.ti2, 0, 0, L / 2);
+      for (let u = 0.2; u < 0.9; u += 0.2) k.add(cylX(2.2, 7, 10), M.dark, 0, 0, L * u);
+    });
+  }
   // concentric seam groove and a mid radial seam
   k.add(sector('seamC', [[212, hullY(212) + 0.2], [214, hullY(214) + 0.2], [214, hullY(214) + 0.8], [212, hullY(212) + 0.8], [212, hullY(212) + 0.2]], phi0, dphi, 16), M.seam);
   if (i % 2 === 0) for (let r = 216; r < 282; r += 11) onHull(k, phiC, r, () => k.add(rbox(1, 1, 11, 0.3), M.seam, 0, 0.4, 0));
@@ -203,9 +222,9 @@ function buildSector(M, i) {
   const vent = i === 1 || i === 7 || i === 3 || i === 5;
   onHull(k, phiC + (i % 2 ? 0 : 9), 250, () => {
     if (vent) {
-      k.add(rbox(58, 1.6, 30, 2), M.seam, 0, 0.2, 0);
-      k.add(rbox(54, 1.6, 26, 2), M.vent, 0, 0.3, 0);
-      for (let j = 0; j < 7; j++) k.add(rbox(50, 2.4, 1.6, 0.4), M.ti2, 0, 0.8, -10.5 + j * 3.5, 0.5, 0, 0);
+      k.add(rbox(60, 3.2, 32, 2.5), M.white2, 0, 0.6, 0);
+      k.add(rbox(54, 3.4, 26, 2), M.vent, 0, 0.8, 0);
+      for (let j = 0; j < 7; j++) k.add(rbox(50, 1.4, 2.2, 0.4), M.ti2, 0, 1.8, -10.5 + j * 3.5, 0.6, 0, 0);
     } else {
       k.add(rbox(46, 1.8, 30, 3), M.white2, 0, 0.6, 0);
       k.add(rbox(47, 0.8, 1, 0.3), M.seam, 0, 1.5, 15.2);
@@ -217,7 +236,6 @@ function buildSector(M, i) {
     k.add(rbox(8, 0.8, 3, 0.4), M.vent, 0, 1.3, 0);
   });
   onHull(k, phiC + 14, 182, () => k.add(rbox(10, 1, 4, 0.6), M.vent, 0, 0.5, 0));
-  if (i % 3 === 0) onHull(k, phiC - 15, 272, () => k.add(rbox(3, 1, 7, 0.4), M.orange, 0, 0.5, 0));
   if (i === 2) {
     // the round service hatch on the right sector (ref 01)
     onHull(k, phiC, 230, () => {
@@ -231,8 +249,8 @@ function buildSector(M, i) {
   for (let a = phi0 + 3; a < phi0 + dphi - 2; a += 4.4) onHull(k, a, 279, () => k.add(cylY(1.2, 1.6, 8), M.seam, 0, 0.5, 0));
   // the hydraulic strut lugs under the sector
   for (const da of [-11, 11]) {
-    const [x, y, z] = polar(phiC + da, 236, hullY(236) - 9);
-    k.add(rbox(10, 6, 10, 2), M.dark, x, y, z);
+    const [x, y, z] = polar(phiC + da, 236, hullY(236) - 20);
+    k.add(rbox(14, 9, 14, 2), M.dark, x, y, z);
   }
   const g = k.bake();
   g.matrixAutoUpdate = false;
@@ -272,93 +290,173 @@ function buildStator(M) {
 }
 
 // ------------------------------------------------------------------ 04 EM propulsion core
+let haloTex = null;
+function haloMap() {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,190,110,0.85)');
+  gr.addColorStop(0.35, 'rgba(255,140,60,0.42)');
+  gr.addColorStop(0.7, 'rgba(255,110,40,0.10)');
+  gr.addColorStop(1, 'rgba(255,100,30,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  haloTex = new THREE.CanvasTexture(c);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+/** one copper coil: a winding of real ridges (a lathe with a rippled radius), axis along z, centred */
+const coilGeo = () =>
+  geo('coilR', () => {
+    const pts = [new THREE.Vector2(0.01, -28)];
+    for (let j = 0; j <= 140; j++) {
+      const y = -27 + (54 * j) / 140;
+      pts.push(new THREE.Vector2(7.6 + 0.75 * Math.abs(Math.sin((Math.PI * y) / 1.8)), y));
+    }
+    pts.push(new THREE.Vector2(0.01, 28));
+    return new THREE.LatheGeometry(pts, 24).rotateX(Math.PI / 2);
+  });
+
 function buildCore(M, Mc) {
   const k = new Kit();
-  // the induction core: a glowing column in a dark cage
-  k.add(cylY(36, 44, 40), Mc.glow, 0, 30, 0);
-  k.add(cylY(30, 1, 40), Mc.glowHot, 0, 52.4, 0);
-  for (const r of [10, 19, 27]) k.add(geo(`cring${r}`, () => new THREE.TorusGeometry(r, 1.4, 6, 48).rotateX(Math.PI / 2)), Mc.dark, 0, 53, 0);
-  k.add(cylY(5, 3, 20), Mc.dark, 0, 53.5, 0);
-  for (let i = 0; i < 6; i++) k.add(rbox(1.6, 1.6, 26, 0.4), Mc.dark, 0, 53.4, 0, 0, i * 30 * D, 0);
-  k.add(ringY('cageT', rectProf(36, 48, 50, 56)), Mc.dark);
-  k.add(ringY('cageB', rectProf(36, 48, 4, 10)), Mc.dark);
-  for (let i = 0; i < 10; i++) {
-    const [x, , z] = polar(i * 36, 41, 0);
-    k.add(rbox(4, 42, 6, 1), Mc.ti2, x, 30, z, 0, i * 36 * D, 0);
+  // the induction well: a deep dark-titanium hub; the glowing column sits 14 mm below its rim, with a hot inner wall
+  k.add(ringY('wellWall', [[34, 4], [66, 4], [66, 58], [62, 62], [38, 62], [34, 58], [34, 4]]), Mc.ti2);
+  k.add(ringY('wellLip', rectProf(36, 46, 61, 64)), Mc.dark);
+  k.add(cylY(34, 40, 48), Mc.glow, 0, 26, 0);
+  k.add(ringY('wellGlowWall', rectProf(32.5, 34, 46, 60).reverse()), Mc.glow);
+  k.add(cylY(26, 1, 40), Mc.glowHot, 0, 46.4, 0);
+  for (const r of [9, 17, 25]) k.add(geo(`cring${r}`, () => new THREE.TorusGeometry(r, 1.2, 6, 48).rotateX(Math.PI / 2)), Mc.dark, 0, 47, 0);
+  k.add(cylY(4.5, 3, 20), Mc.dark, 0, 47.5, 0);
+  for (let i = 0; i < 6; i++) k.add(rbox(1.4, 1.4, 50, 0.4), Mc.dark, 0, 47.2, 0, 0, i * 30 * D, 0);
+  for (let i = 0; i < 24; i++) {
+    const [x, , z] = polar(i * 15, 50, 0);
+    k.add(cylY(1.5, 2, 8), Mc.black, x, 64.6, z);
   }
-  k.add(ringY('coreGlowR', rectProf(20, 34, 56, 58)), Mc.glow);
-  k.add(ringY('coreHub', rectProf(48, 64, 6, 54)), Mc.ti2);
-  // three spokes out to the coil ring, and the inner and outer frame rings
+  // three spokes out to the coil ring
   for (let i = 0; i < 3; i++) {
     k.push(0, 0, 0, 0, (i * 120 + 30) * D, 0);
-    k.add(rbox(12, 8, 18, 2), Mc.ti, 0, 52, 70);
+    k.add(rbox(12, 8, 16, 2), Mc.ti, 0, 54, 72);
     k.pop();
   }
-  for (const [r0, r1] of [[70, 78], [136, 143]]) for (const y of [4]) k.add(ringY(`cfr${r0}/${y}`, rectProf(r0, r1, y - 3, y + 3)), M.dark);
-  // eight orange bracket housings with round end caps (ref 03), and between each pair three radial pole coils wound in
-  // copper, packed tight (ref 01)
-  for (let b = 0; b < AD.housings; b++) {
-    const phi = b * 45 + 22.5;
+  // the coil matrix: 30 copper windings packed in dark titanium slots between an inner and an outer ring
+  k.add(ringY('cInner', rectProf(72, 82, 4, 50)), M.dark);
+  k.add(ringY('cOuter', rectProf(140, 146, 4, 50)), M.ti);
+  k.add(ringY('cFloor', rectProf(72, 146, 2, 6)), M.ti2);
+  for (const r of [77, 143]) for (let i = 0; i < 30; i++) {
+    const [x, , z] = polar(i * 12 + 6, r, 0);
+    k.add(cylY(1.5, 2, 8), M.black, x, r < 100 ? 55 : 51, z);
+  }
+  for (let i = 0; i < AD.coils; i++) {
+    const phi = i * (360 / AD.coils);
     k.push(0, 0, 0, 0, phi * D, 0);
-    k.add(rbox(14, 52, 74, 3), M.orange, 0, 29, 112);
-    k.add(cylZ(17, 8, 28), M.orange, 0, 29, 151);
-    k.add(cylZ(9, 6, 24), M.ti, 0, 29, 156);
-    k.add(cylZ(4, 3, 16), M.black, 0, 29, 159);
-    for (const y of [12, 46]) k.add(cylX(2, 16, 8), M.ti2, 0, y, 146);
+    k.add(coilGeo(), M.copper, 0, 28, 111, 0, 0, 0, 1.05, 2.5, 1);
+    k.add(cylZ(5, 58, 12), M.ti2, 0, 28, 111);
+    k.add(rbox(18, 30, 3, 1), M.dark, 0, 22, 84.5);
+    k.add(rbox(22, 30, 3, 1), M.dark, 0, 22, 137.5);
     k.pop();
-    for (let j = 1; j <= 3; j++) {
-      k.push(0, 0, 0, 0, (phi + j * 11.25) * D, 0);
-      k.add(geo('pole', () => new THREE.CylinderGeometry(10, 10, 60, 28, 1, false).rotateX(Math.PI / 2)), M.copper, 0, 29, 112, 0, 0, 0, 0.98, 2.15, 1);
-      k.add(rbox(18, 50, 4, 1.2), M.ti2, 0, 29, 80);
-      k.add(rbox(16, 46, 4, 1.2), M.dark, 0, 29, 144);
-      k.pop();
-    }
+    k.push(0, 0, 0, 0, (phi + 180 / AD.coils) * D, 0);
+    k.add(rbox(1.4, 32, 54, 0.5), M.ti2, 0, 22, 111);
+    k.pop();
   }
-  // copper and dark feed pipes over the top, between the brackets
+  // six compact international-orange housings on the outer ring, each with a round end cap and a bolted boss
+  for (let b = 0; b < 6; b++) {
+    const phi = b * 60 + 180 / AD.coils;
+    k.push(0, 0, 0, 0, phi * D, 0);
+    k.add(rbox(18, 32, 10, 2.5), M.orange, 0, 26, 150);
+    k.add(cylZ(13, 6, 28), M.orange, 0, 26, 157);
+    k.add(cylZ(7, 5, 24), M.ti, 0, 26, 161);
+    k.add(cylZ(3, 3, 16), M.black, 0, 26, 163.5);
+    for (let j = 0; j < 4; j++) k.add(cylZ(1.3, 2, 8), M.ti, Math.cos(j * Math.PI / 2 + 0.78) * 9.5, 26 + Math.sin(j * Math.PI / 2 + 0.78) * 9.5, 160.6);
+    k.pop();
+  }
+  // copper feed pipes from the housings, over the windings, to the well
   for (let i = 0; i < 6; i++) {
-    const a0 = i * 60;
-    const p0 = new V3(...polar(a0, 132, 58));
-    const p1 = new V3(...polar(a0 + 30, 98, 72));
-    const p2 = new V3(...polar(a0 + 60, 132, 58));
-    k.add(geo(`cp${i}`, () => taperTube(new THREE.QuadraticBezierCurve3(p0, p1, p2), 2.6, 2.6, 18, 8)), i % 2 ? M.copperPipe : M.dark);
+    const a0 = i * 60 + 180 / AD.coils;
+    const p0 = new V3(...polar(a0, 150, 42));
+    const p1 = new V3(...polar(a0 + 14, 110, 72));
+    const p2 = new V3(...polar(a0 + 22, 68, 58));
+    k.add(geo(`cp${i}`, () => taperTube(new THREE.QuadraticBezierCurve3(p0, p1, p2), 2.2, 2.2, 20, 8)), i % 2 ? M.copperPipe : M.dark);
   }
-  return k.bake();
+  const g = k.bake();
+  // the soft glow over the well (additive, unlit)
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(150, 150).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({map: haloMap(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false}),
+  );
+  halo.position.y = 49;
+  halo.renderOrder = 3;
+  g.add(halo);
+  Mc.halo = halo.material;
+  return g;
 }
 
 // ------------------------------------------------------------------ 05 thruster manifold
 const bellGeo = () => geo('bell', () => new THREE.LatheGeometry([[6, 0], [7.4, 5], [9.4, 14], [10.2, 18], [8.8, 18], [8, 14], [6.2, 5], [5, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 28).rotateX(Math.PI / 2));
+/** a flange: a thin disc with a bolt circle, facing z */
+function flange(k, M, x, y, z, R, n = 6) {
+  k.add(cylZ(R, 2.2, 28), M.ti, x, y, z);
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2 + 0.3;
+    k.add(cylZ(1.1, 1.6, 6), M.black, x + Math.cos(a) * (R - 2.2), y + Math.sin(a) * (R - 2.2), z + 1.6);
+  }
+}
 function buildManifold(M) {
   const k = new Kit();
-  k.add(ringY('mfA', rectProf(262, 278, 2, 8)), M.ti);
-  k.add(ringY('mfB', rectProf(266, 274, 16, 20)), M.ti2);
+  // the bolted collar ring and its upper band
+  k.add(ringY('mfA', rectProf(260, 280, 2, 8)), M.ti);
+  k.add(ringY('mfB', rectProf(264, 276, 16, 20)), M.ti2);
+  k.add(ringY('mfC', rectProf(258, 262, 2, 20)), M.dark);
+  for (let i = 0; i < 64; i++) {
+    const [x, , z] = polar(i * 5.625, 270, 0);
+    k.add(cylY(1.3, 1.6, 8), M.black, x, 8.8, z);
+  }
   for (let i = 0; i < AD.thrusters; i++) {
     const phi = i * 45;
     k.push(0, 0, 0, 0, phi * D, 0);
-    // the housing, two nozzles side by side, an inner grille
-    k.add(rbox(58, 22, 34, 3), M.dark, 0, 11, 280);
-    k.add(rbox(60, 4, 35, 1.2), M.ti, 0, 22, 280);
-    k.add(rbox(20, 14, 14, 2), M.ti, 0, 30, 270);
-    for (const x of [-12, 12]) {
-      k.add(bellGeo(), M.ti2, x, 11, 290);
-      k.add(cylZ(6, 2, 20), M.black, x, 11, 292);
-      k.add(cylZ(10.6, 2.4, 24), M.dark, x, 11, 307);
+    // the housing with a bolted cover plate
+    k.add(rbox(58, 22, 30, 3), M.dark, 0, 11, 278);
+    k.add(rbox(48, 3, 24, 1.2), M.ti, 0, 22.5, 278);
+    for (const [x, z] of [[-20, 268], [20, 268], [-20, 288], [20, 288]]) k.add(cylY(1.2, 1.6, 8), M.black, x, 24.2, z);
+    k.add(rbox(20, 12, 14, 2), M.ti, 0, 29, 268);
+    // twin flanged barrels, bolted collars, bells
+    for (const x of [-13, 13]) {
+      flange(k, M, x, 11, 293.5, 11.5);
+      k.add(cylZ(8.5, 8, 24), M.ti2, x, 11, 298);
+      flange(k, M, x, 11, 302.5, 10.5);
+      k.add(bellGeo(), M.ti2, x, 11, 303);
+      k.add(cylZ(6, 2, 20), M.black, x, 11, 305);
+      k.add(cylZ(10.8, 2.4, 24), M.dark, x, 11, 320);
     }
-    // the chrome actuator from the ring to the housing
+    // the chrome actuators from the ring to the housing
     for (const s of [-1, 1]) {
-      link(k, [s * 30, 4, 262], [s * 22, 15, 276], (L) => {
-        k.add(cylZ(3.4, L * 0.6, 12), M.dark, 0, 0, L * 0.3);
-        k.add(cylZ(1.8, L * 0.6, 10), M.chrome, 0, 0, L * 0.72);
+      link(k, [s * 32, 4, 260], [s * 24, 15, 274], (L) => {
+        k.add(cylZ(3.6, L * 0.6, 12), M.dark, 0, 0, L * 0.3);
+        k.add(cylZ(2, L * 0.6, 10), M.chrome, 0, 0, L * 0.72);
       });
     }
-    k.add(rbox(10, 10, 8, 2), M.ti, 0, 10, 266);
+    k.add(rbox(12, 10, 8, 2), M.ti, 0, 10, 264);
+    // curved hydraulic conduits from the housing top back over the collar ring
+    for (const s of [-1, 1]) {
+      const p0 = new V3(s * 9, 34, 268);
+      const p1 = new V3(s * 12, 46, 250);
+      const p2 = new V3(s * 18, 22, 236);
+      k.add(geo(`cond${s}`, () => taperTube(new THREE.QuadraticBezierCurve3(p0, p1, p2), 2.4, 2.4, 16, 8)), s > 0 ? M.chrome : M.copperPipe);
+      k.add(cylY(3.4, 4, 12), M.ti, s * 18, 22, 236);
+    }
     k.pop();
-    // braided pipes along the ring to the next unit
+    // braided pipes along the ring to the next unit, clamped at mid-span
     for (const [dy, dr, m] of [[6, -4, M.copperPipe], [14, 0, M.dark], [10, 6, M.ti2]]) {
       const p0 = new V3(...polar(phi + 6, 268 + dr, dy));
       const p1 = new V3(...polar(phi + 22.5, 262 + dr, dy + 4));
       const p2 = new V3(...polar(phi + 39, 268 + dr, dy));
       k.add(geo(`mp${i}/${dy}`, () => taperTube(new THREE.QuadraticBezierCurve3(p0, p1, p2), 2.2, 2.2, 16, 8)), m);
     }
+    k.push(0, 0, 0, 0, (phi + 22.5) * D, 0);
+    k.add(rbox(8, 20, 18, 1.5), M.ti, 0, 10, 266);
+    k.add(cylX(1.4, 10, 8), M.black, 0, 16, 266);
+    k.pop();
   }
   return k.bake();
 }
@@ -508,7 +606,7 @@ export function buildDisc() {
     L.hull.add(s);
     return s;
   });
-  const sectorStruts = sectors.map(() => [makeStrut(M, L.hull), makeStrut(M, L.hull)]);
+  const sectorStruts = sectors.map(() => [makeStrut(M, L.hull, 6.6, 3.6, 62), makeStrut(M, L.hull, 6.6, 3.6, 62)]);
   const crownStruts = [0, 1, 2, 3].map(() => makeStrut(M, L.hull, 4.8, 2.6, 60));
   M = layer('stator');
   const stator = buildStator(M);
@@ -558,8 +656,9 @@ export function buildDisc() {
     stator.gear.rotation.y = ch.gear;
     // the core's pulse
     ghost(mats.coreIn, ch.ghost.core);
-    const gm = mats.coreIn.glow;
-    gm.emissiveIntensity = 0.75 + 0.3 * ch.pulse;
+    const pk = 0.86 + 0.14 * ch.pulse;
+    mats.coreIn.glow.color.setRGB(1.0 * pk, 0.69 * pk, 0.4 * pk);
+    mats.coreIn.halo.opacity = (0.7 + 0.3 * ch.pulse) * (1 - ch.ghost.core);
     // cutaway: sectors lift on their struts, the crown rises on its own
     sectors.forEach((s, i) => {
       const p = sectorPose(i, ch.cut);
@@ -574,7 +673,7 @@ export function buildDisc() {
       const deg = i * 45;
       sectorStruts[i].forEach((strut, j) => {
         const da = j ? 11 : -11;
-        strut(polar(deg + da, 252, 20), onSector(i, polar(deg + da, 236, hullY(236) - 12)), show);
+        strut(polar(deg + da, 252, 20), onSector(i, polar(deg + da, 236, hullY(236) - 22)), show);
       });
     });
     const cl = crownLift(ch.cut);
