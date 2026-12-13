@@ -1,0 +1,16 @@
+{
+  "duration": 30,
+  "beats": [
+    {"t": 5.0, "op": "display", "a": "cutaway"},
+    {"t": 7.6, "op": "display", "a": "labels"},
+    {"t": 12.0, "op": "isolate", "a": "core"},
+    {"t": 15.0, "op": "isolate", "a": "coils"},
+    {"t": 17.5, "op": "isolate", "a": "hero"},
+    {"t": 18.0, "op": "display", "a": "cutaway"},
+    {"t": 18.3, "op": "display", "a": "exploded"},
+    {"t": 21.6, "op": "display", "a": "turntable"},
+    {"t": 25.4, "op": "display", "a": "turntable"},
+    {"t": 26.0, "op": "display", "a": "exploded"},
+    {"t": 26.3, "op": "display", "a": "labels"}
+  ]
+}
