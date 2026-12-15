@@ -4,7 +4,7 @@
 // every readout uses the real speed. timeline.json drives the picture and sound.py. A pure function of t.
 import {runSim} from 'teardown-kit/runtime.js';
 import * as THREE from 'three';
-import {BANK, CYL, DECK, E, psi} from '../teardown-v12/kin.js';
+import {BANK, CYL, DECK, E, psi, blurSamples, shownDps} from '../teardown-v12/kin.js';
 import {createStage} from '../teardown-v12/stage.js';
 import TL from './timeline.json';
 
@@ -31,14 +31,24 @@ const rpmAt = (t) => {
   }
   return K[K.length - 1][1];
 };
-// on screen the crank never turns faster than 420°/s (70 rpm): below that it is real time, above it is slowed
-const CAP = 420;
-const slowAt = (t) => Math.max(1, (rpmAt(t) * 6) / CAP);
+// on-screen crank speed: while a caption explains the strokes it turns slowly (at most 420°/s, 70 rpm); elsewhere
+// it follows shownDps(), which keeps getting faster as the real rpm climbs (fastW blends between the two)
+const fastW = (t) => {
+  const K = TL.fastW;
+  if (t <= K[0][0]) return K[0][1];
+  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) return mix(K[i][1], K[i + 1][1], smoother((t - K[i][0]) / (K[i + 1][0] - K[i][0])));
+  return K[K.length - 1][1];
+};
+const rateAt = (t) => {
+  const rpm = rpmAt(t);
+  return mix(Math.min(rpm * 6, 420), shownDps(rpm), fastW(t));
+};
+const slowAt = (t) => Math.max(1, (rpmAt(t) * 6) / Math.max(1e-6, rateAt(t)));
 const DT = 1 / 600;
 const THETA = new Float64Array(Math.ceil((TL.duration + 1) / DT) + 2);
 for (let i = 1; i < THETA.length; i++) {
   const tm = (i - 0.5) * DT;
-  THETA[i] = THETA[i - 1] + ((rpmAt(tm) * 6) / slowAt(tm)) * DT;
+  THETA[i] = THETA[i - 1] + rateAt(tm) * DT;
 }
 const TH0 = 330; // cylinder 1 starts just before its firing TDC (its pin points up the bore at 30°)
 const thetaAt = (t) => {
@@ -162,7 +172,7 @@ export function makeCrank() {
         // cut plane far away (4 m): nothing is clipped, but the engine treats it as the section and lets the burn glow
         // the glow only after the engine has caught (update() sets visibility, so gate it by scale before drawing)
         eng.cyl[0].glow.scale.setScalar(t >= TL.catch ? 1 : 1e-6);
-        st.frame(th, 0, 4000, camAt(t));
+        st.blur(blurSamples(rateAt(t)), (f) => st.frame(thetaAt(t - f * 0.5 / 30), 0, 4000, camAt(t)));
         // caption
         const c = TL.captions.find(([a, b]) => t >= a && t <= b);
         if (c) {

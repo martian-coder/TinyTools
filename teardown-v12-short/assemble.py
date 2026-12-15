@@ -1,6 +1,11 @@
 """Join the Short: main film 0-88 s, the single-cylinder spin-up, the all-twelve scene, main film 88-110 s.
-Video chunks are concatenated without re-encoding; the engine audio is cut at the same points, joined with 8 ms
-edge fades (no clicks), loudness-normalised to -14 LUFS and muxed.
+
+Picture: the v3-* segments (rendered at 900x1600) are concatenated and scaled to 1080x1920 in one encode.
+Sound, three layers on the final cut:
+- engine: heard only where the film shows the engine running (main film's gated stem, the spin-up, the twelve scene),
+  each part matched in loudness;
+- foley: the main film's clunks, whooshes and scrapes as the assemblies move;
+- score (music.py), ducked under the engine so the engine always reads on top.
 
     python3 assemble.py <teardown-out dir> <final.mp4>
 """
@@ -15,16 +20,22 @@ import numpy as np
 OUT = sys.argv[1]
 FINAL = sys.argv[2]
 SR = 48000
-FIXED = {4, 5, 6, 8, 9}  # chunks re-rendered after the frame review (slower camera keys, raised rpm readout)
-def chunk(k):
-    return f"short-v2-c{k}.mp4" if k in FIXED and os.environ.get("USE_V2", "1") == "1" else f"short-c{k}.mp4"
-VIDEO = [chunk(k) for k in range(8)] + ["crank-a.mp4", "crank-b.mp4", "twelve-a.mp4", "twelve-b.mp4", chunk(8), chunk(9)]
+VIDEO = [f"v3-main{k}.mp4" for k in range(8)] + [f"v3-crank{k}.mp4" for k in range(4)] + [f"v3-twelve{k}.mp4" for k in range(4)] + ["v3-main8.mp4", "v3-main9.mp4"]
 
 
 def read(name):
     with wave.open(os.path.join(OUT, name)) as w:
-        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float).reshape(-1, 2) / 32767
-    return x
+        return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float).reshape(-1, 2) / 32767
+
+
+def stereo(x):
+    return np.stack([x, x], 1) if x.ndim == 1 else x
+
+
+def fit(x, secs):
+    n = int(secs * SR)
+    x = stereo(x)[:n]
+    return np.concatenate([x, np.zeros((n - len(x), 2))]) if len(x) < n else x
 
 
 def edge(x, ms=8):
@@ -36,25 +47,60 @@ def edge(x, ms=8):
     return x
 
 
-main = read("engine-raw.wav")
-cut = 88 * SR
-parts = [main[:cut], read("crank-raw.wav")[: 24 * SR], read("twelve-raw.wav")[: 20 * SR], main[cut : 110 * SR]]
-audio = np.concatenate([edge(p) for p in parts])
-audio /= np.abs(audio).max() * 1.05
-raw = os.path.join(OUT, "final-raw.wav")
+def envelope(x, attack=0.03, release=0.45):
+    """a peak follower on the mono sum, run at 1 kHz and held back up to the sample rate"""
+    m = np.abs(x).mean(1)
+    hop = SR // 1000
+    m = m[: len(m) // hop * hop].reshape(-1, hop).max(1)
+    a, r = np.exp(-1 / (attack * 1000)), np.exp(-1 / (release * 1000))
+    e = np.zeros_like(m)
+    z = 0.0
+    for i, v in enumerate(m):
+        z = a * z + (1 - a) * v if v > z else r * z + (1 - r) * v
+        e[i] = z
+    e = np.repeat(e, hop)
+    return np.concatenate([e, np.full(len(x) - len(e), e[-1] if len(e) else 0)])
+
+
+def loud(x):
+    """RMS over the parts where the engine is actually running"""
+    m = np.abs(x).mean(1)
+    on = m > 0.1 * m.max()
+    return np.sqrt((x[on] ** 2).mean())
+
+
+# engine: main film gated stem (0-88, 88-110), the spin-up, the twelve scene, each matched to the main film's level
+me = stereo(np.load(os.path.join(OUT, "main-engine.npy")).astype(float))
+mfx = stereo(np.load(os.path.join(OUT, "main-fx.npy")).astype(float))
+crank = fit(read("crank-raw.wav"), 24)
+twelve = fit(read("twelve-raw.wav"), 20)
+ref = loud(me)
+crank *= 0.75 * ref / loud(crank)
+twelve *= 0.85 * ref / loud(twelve)
+eng = np.concatenate([edge(me[: 88 * SR]), edge(crank), edge(twelve), edge(me[88 * SR : 110 * SR])])
+fx = np.concatenate([mfx[: 88 * SR], np.zeros((44 * SR, 2)), mfx[88 * SR : 110 * SR]])
+music = fit(read("music.wav"), len(eng) / SR)
+
+e = envelope(eng)
+duck = 1 - 0.7 * np.clip(e / (np.percentile(e[e > 1e-4], 90) + 1e-9), 0, 1)
+mix = 1.0 * eng + 0.8 * fx + 1.1 * music * duck[:, None]
+mix /= np.abs(mix).max() * 1.05
+raw = os.path.join(OUT, "final-raw-v3.wav")
 with wave.open(raw, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
-    w.writeframes((audio * 32767).astype("<i2").tobytes())
-norm = os.path.join(OUT, "final-audio.wav")
+    w.writeframes((mix * 32767).astype("<i2").tobytes())
+norm = os.path.join(OUT, "final-audio-v3.wav")
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", norm], check=True)
+if os.environ.get("AUDIO_ONLY"):
+    sys.exit(print("wrote", norm))
 
-lst = os.path.join(OUT, "concat.txt")
+lst = os.path.join(OUT, "concat-v3.txt")
 with open(lst, "w") as f:
     for v in VIDEO:
         f.write(f"file '{os.path.join(OUT, v)}'\n")
-silent = os.path.join(OUT, "final-silent.mp4")
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", silent], check=True)
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", norm, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", FINAL], check=True)
-print("wrote", FINAL, f"{len(audio) / SR:.2f}s audio")
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", norm, "-map", "0:v", "-map", "1:a",
+                "-vf", "scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", FINAL], check=True)
+print("wrote", FINAL, f"{len(mix) / SR:.2f}s audio")

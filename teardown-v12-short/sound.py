@@ -113,6 +113,15 @@ if "catch" in TL:
     starter = st_env * (0.22 * np.sin(2 * np.pi * np.cumsum(f_st) / SR) + 0.12 * np.sin(2 * np.pi * np.cumsum(f_st * 2.01) / SR) + 0.08 * bandnoise(N, 2000, 6000))
     engine = engine * lit + (chuff + starter) * (1 - lit) + 0.4 * starter * lit
 engine = np.tanh(engine * 1.4) / 1.4  # a little saturation, like a mic close to a hot engine
+if "engineOn" in TL:
+    # the engine is heard only while the film shows it running: windows [fade-in start, full, fade-out start, silent]
+    gate = np.zeros(N)
+    for w in TL["engineOn"]:
+        a0, a1, b0, b1 = w if len(w) == 4 else (w[0], w[0], w[1], w[2])
+        up = np.ones(N) if a1 <= a0 else smoother((t - a0) / (a1 - a0))
+        down = np.ones(N) if b1 <= b0 else 1 - smoother((t - b0) / (b1 - b0))
+        gate = np.maximum(gate, up * down * (t >= a0) * (t <= max(b1, b0)))
+    engine = engine * gate
 
 
 # ------------------------------------------------------------ mechanical one-shots
@@ -177,7 +186,12 @@ d = int(0.011 * SR)  # a short Haas offset for width
 L = mono + 0.25 * np.concatenate([np.zeros(d), engine[:-d]]) * fade
 R = mono + 0.25 * np.concatenate([engine[d:], np.zeros(d)]) * fade
 st = np.stack([L, R], 1)
-st /= np.abs(st).max() * 1.12
+peak = np.abs(st).max() * 1.12
+st /= peak
+if os.environ.get("STEMS"):
+    # the engine and the foley apart, on the same scale as the mix, so the score can duck under the engine only
+    np.save(os.environ["STEMS"] + "-engine.npy", (0.85 * engine * fade / peak).astype(np.float32))
+    np.save(os.environ["STEMS"] + "-fx.npy", (fx * fade / peak).astype(np.float32))
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "engine.wav")
 with wave.open(out, "wb") as w:
     w.setnchannels(2)

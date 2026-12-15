@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BANK, CYL, DECK, E, burn, piston, pinXY, throwZ} from './kin.js';
+import {BANK, CYL, DECK, E, piston, pinXY, psi, throwZ} from './kin.js';
 
 const V3 = THREE.Vector3;
 const LEN = 6 * E.pitch + 40; // block length, 640 mm (assumed)
@@ -44,6 +44,34 @@ export function buildEngine() {
     intAlu: new THREE.MeshStandardMaterial({color: '#e0e2e5', roughness: 0.25, metalness: 0.9}),
     intSatin: new THREE.MeshStandardMaterial({color: '#b8bcc2', roughness: 0.4, metalness: 0.85}),
     intSteel: new THREE.MeshStandardMaterial({color: '#c4c8cd', roughness: 0.22, metalness: 1}),
+    // colour accents, the palette of the teardown kit's V8: a racing red, bronze bearings, gold, blue
+    red: new THREE.MeshPhysicalMaterial({color: '#c8102e', roughness: 0.3, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.12, ...C}),
+    gold: new THREE.MeshStandardMaterial({color: '#e0b04f', roughness: 0.2, metalness: 1, ...C}), // gold-anodised trumpets
+    yellow: new THREE.MeshPhysicalMaterial({color: '#f2b632', roughness: 0.35, metalness: 0, clearcoat: 0.5, ...C}),
+    hose: new THREE.MeshPhysicalMaterial({color: '#2364c4', roughness: 0.5, metalness: 0, clearcoat: 0.3, ...C}), // blue silicone
+    pipeTint: new THREE.MeshStandardMaterial({color: '#ffffff', vertexColors: true, roughness: 0.14, metalness: 1, envMapIntensity: 1.15, ...C}),
+    intBronze: new THREE.MeshStandardMaterial({color: '#c08a4a', roughness: 0.3, metalness: 1}),
+    intDark: new THREE.MeshPhysicalMaterial({color: '#202227', roughness: 0.38, metalness: 0.5, clearcoat: 0.5}),
+    intSkirt: new THREE.MeshStandardMaterial({color: '#3a3d43', roughness: 0.55, metalness: 0.4}), // moly-coated skirt
+    intTitan: new THREE.MeshStandardMaterial({color: '#a7b0bb', roughness: 0.3, metalness: 1}), // titanium rods
+  };
+  // heat tint along a primary: straw and bronze at the port, blue and violet, then bright inconel downstream
+  const HEAT = [[0, '#d9b36a'], [0.12, '#b9814e'], [0.24, '#7d5c86'], [0.36, '#47669f'], [0.55, '#9aa6b5'], [0.75, '#eceae6'], [1, '#eceae6']].map(([u, c]) => [u, new THREE.Color(c)]);
+  const heatTint = (geo, tubular, radial) => {
+    const n = geo.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = new THREE.Color();
+    for (let v = 0; v < n; v++) {
+      const u = Math.floor(v / (radial + 1)) / tubular;
+      let k = 0;
+      while (k < HEAT.length - 2 && u > HEAT[k + 1][0]) k++;
+      const [u0, c0] = HEAT[k];
+      const [u1, c1] = HEAT[k + 1];
+      c.copy(c0).lerp(c1, Math.min(1, Math.max(0, (u - u0) / (u1 - u0))));
+      col.set([c.r, c.g, c.b], v * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geo;
   };
   const add = (parent, geo, mat, cast = true) => {
     const m = new THREE.Mesh(geo, mat);
@@ -126,7 +154,7 @@ export function buildEngine() {
     const t = new THREE.Group();
     t.position.z = throwZ(k);
     crank.add(t);
-    for (const dz of [-38, 38]) add(t, web, M.intSteel).position.z = dz;
+    for (const dz of [-38, 38]) add(t, web, M.intDark).position.z = dz;
     const pin = add(t, new THREE.CylinderGeometry(22, 22, 62, 36), M.intSteel);
     pin.rotation.x = Math.PI / 2;
     pin.position.y = E.r;
@@ -157,6 +185,15 @@ export function buildEngine() {
     return g;
   })();
   const glowMat = CYL.map(() => new THREE.MeshBasicMaterial({color: '#ff5a1f', transparent: true, opacity: 0, depthWrite: false, toneMapped: false}));
+  // the charge in the cylinder, coloured by stroke as in the kit's V8: blue air and fuel, the flash, grey exhaust
+  const PH = {air: new THREE.Color('#4a90e2'), squeeze: new THREE.Color('#2b5fae'), hot: new THREE.Color('#ffd27a'), fire: new THREE.Color('#ff5a1f'), burnt: new THREE.Color('#8b8f95')};
+  const charge = (p, col) => {
+    if (p < 25) return col.copy(PH.hot).lerp(PH.fire, p / 25), 0.92;
+    if (p < 180) return col.copy(PH.fire).lerp(PH.burnt, (p - 25) / 155), 0.92 - 0.62 * ((p - 25) / 155);
+    if (p < 360) return col.copy(PH.burnt), 0.34 - 0.2 * ((p - 180) / 180);
+    if (p < 540) return col.copy(PH.air), 0.3 + 0.32 * ((p - 360) / 180);
+    return col.copy(PH.air).lerp(PH.squeeze, (p - 540) / 180), 0.62 + 0.18 * ((p - 540) / 180);
+  };
   const cyl = CYL.map((cy, i) => {
     const B = BANK[cy.bank];
     const g = new THREE.Group(); // bank frame at this cylinder
@@ -165,9 +202,12 @@ export function buildEngine() {
     root.add(g);
     const pst = new THREE.Group();
     g.add(pst);
-    add(pst, pistonGeo, M.intAlu);
+    add(pst, pistonGeo, M.intSkirt);
+    add(pst, new THREE.CylinderGeometry(E.bore / 2 + 0.05, E.bore / 2 + 0.05, 8, 56, 1, true), M.intAlu).position.y = 16; // polished crown land
+    for (const y of [10.2, 6.5]) add(pst, new THREE.CylinderGeometry(E.bore / 2 + 0.15, E.bore / 2 + 0.15, 1.2, 56, 1, true), M.intSteel).position.y = y; // rings
     add(pst, crownGeo, M.intSatin).position.y = 22.4;
-    const glow = new THREE.Mesh(new THREE.CylinderGeometry(E.bore / 2 - 1, E.bore / 2 - 1, 14, 40, 1, true), glowMat[i]);
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(E.bore / 2 - 1, E.bore / 2 - 1, 1, 40, 1, false), glowMat[i]);
+    glow.renderOrder = 2;
     glow.position.y = 30;
     pst.add(glow);
     const gp = add(pst, new THREE.CylinderGeometry(9, 9, E.bore - 10, 20), M.intSteel);
@@ -217,7 +257,7 @@ export function buildEngine() {
     frame.add(cover);
     shell(cover, rbox(140, 46, LEN - 34, 18).translate(0, DECK + 85, 0));
     add(cover, rbox(52, 14, LEN - 90, 6).translate(0, DECK + 112, 0), M.shell);
-    for (const x of [-46, 46]) add(cover, rbox(30, 10, LEN - 70, 5).translate(x, DECK + 108, 0), M.shellMatte);
+    for (const x of [-46, 46]) add(cover, rbox(30, 10, LEN - 70, 5).translate(x, DECK + 108, 0), M.red);
     for (let k = 0; k < 6; k++) {
       // the coil-on-plug: a black boot with a steel collar standing in the well
       const z = throwZ(k);
@@ -232,7 +272,7 @@ export function buildEngine() {
     }
     // cam drive gears showing at the front of each head
     for (const x of [-34, 34]) {
-      const gear = add(head, new THREE.CylinderGeometry(34, 34, 14, 48), M.bronze);
+      const gear = add(head, new THREE.CylinderGeometry(34, 34, 14, 48), M.steel);
       gear.rotation.x = Math.PI / 2;
       gear.position.set(x, DECK + 70, LEN / 2 - 4);
     }
@@ -260,9 +300,9 @@ export function buildEngine() {
     }
     // fuel rail along each row of injectors, with the blue anodised fittings the photo shows at each end
     const railPts = [new V3(s * 96, DECK + 158, LEN / 2 - 20), new V3(s * 96, DECK + 158, -LEN / 2 + 20)];
-    add(intake, tube(railPts, 7, 8, 16), M.aluSatin);
+    add(intake, tube(railPts, 7, 8, 16), M.red);
     for (const p of railPts) {
-      const f = add(intake, new THREE.CylinderGeometry(10, 10, 16, 6), M.blue);
+      const f = add(intake, new THREE.CylinderGeometry(10, 10, 16, 6), M.black);
       f.position.copy(p);
       f.rotation.x = Math.PI / 2;
     }
@@ -364,9 +404,12 @@ export function buildEngine() {
       const big = new V3(P[0], P[1], cy.z);
       c.rod.position.copy(big);
       c.rod.rotation.set(0, 0, Math.atan2(pin.y - big.y, pin.x - big.x) - Math.PI / 2);
-      const b = burn(i, th);
-      glowMat[i].opacity = 0.85 * b;
-      c.glow.visible = b > 0.01 && cutZ < 5e3; // only in the section: with the heads off it would poke out of the bores
+      // the charge column fills the chamber: from the crown (22 mm above the pin) to the deck, plus 10 mm of head
+      const h = Math.max(0, DECK - s - 22) + 10;
+      c.glow.scale.y = h * c.glow.scale.x; // a scene collapses the glow with setScalar(~0); keep it collapsed
+      c.glow.position.y = 22 + h / 2;
+      glowMat[i].opacity = charge(psi(i, th), glowMat[i].color);
+      c.glow.visible = cutZ < 5e3; // only in the section: with the heads off it would poke out of the bores
     });
     // explode: every assembly moves out along its own axis
     // ex: one number for everything, or a per-assembly object {head, cover, intake, exhaust, sump, front}

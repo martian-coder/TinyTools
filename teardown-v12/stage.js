@@ -139,5 +139,33 @@ export function createStage({canvas, fov = 26}) {
     if (pv.z > 1) return null;
     return [(pv.x * 0.5 + 0.5) * size.w, (-pv.y * 0.5 + 0.5) * size.h];
   };
-  return {renderer, scene, camera, eng, resize, frame, project, size};
+  // motion blur: draw n sub-frames and average them on a 2D canvas laid exactly over the WebGL one (the capture
+  // screenshots the page, so the average is what gets recorded); with n = 1 the overlay is hidden
+  let acc = null;
+  const blur = (n, draw) => {
+    if (n <= 1) {
+      draw(0.5);
+      if (acc) acc.style.display = 'none';
+      return;
+    }
+    if (!acc) {
+      acc = document.createElement('canvas');
+      acc.style.pointerEvents = 'none';
+      canvas.after(acc);
+    }
+    const r = canvas.getBoundingClientRect();
+    Object.assign(acc.style, {display: 'block', position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, zIndex: getComputedStyle(canvas).zIndex});
+    if (acc.width !== canvas.width || acc.height !== canvas.height) {
+      acc.width = canvas.width;
+      acc.height = canvas.height;
+    }
+    const g = acc.getContext('2d');
+    for (let k = 0; k < n; k++) {
+      draw(k / (n - 1));
+      g.globalAlpha = 1 / (k + 1); // a running mean: every sub-frame ends up with the same weight
+      g.drawImage(canvas, 0, 0, acc.width, acc.height);
+    }
+    g.globalAlpha = 1;
+  };
+  return {renderer, scene, camera, eng, resize, frame, project, size, blur};
 }

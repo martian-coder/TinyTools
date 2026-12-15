@@ -2,7 +2,7 @@
 // and the rpm curve live in timeline.json, which the engine sound (sound.py) reads too. A pure function of t.
 import {runSim} from 'teardown-kit/runtime.js';
 import * as THREE from 'three';
-import {ORDER, CYL} from '../teardown-v12/kin.js';
+import {ORDER, CYL, blurSamples, shownDps} from '../teardown-v12/kin.js';
 import {createStage} from '../teardown-v12/stage.js';
 import TL from './timeline.json';
 
@@ -39,7 +39,15 @@ const rpmAt = (t) => {
 const SLOW = 100;
 const DT = 1 / 600;
 const THETA = new Float64Array(Math.ceil((TL.duration + 1) / DT) + 2);
-for (let i = 1; i < THETA.length; i++) THETA[i] = THETA[i - 1] + (rpmAt((i - 0.5) * DT) * 6 * DT) / SLOW;
+// in the 13,000 rpm finale (fastW) the on-screen speed follows shownDps() instead, so it visibly runs away with the revs
+const fastW = (t) => {
+  const K = TL.fastW;
+  if (t <= K[0][0]) return K[0][1];
+  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) return mix(K[i][1], K[i + 1][1], smoother((t - K[i][0]) / (K[i + 1][0] - K[i][0])));
+  return K[K.length - 1][1];
+};
+const rateAt = (t) => mix((rpmAt(t) * 6) / SLOW, shownDps(rpmAt(t)), fastW(t));
+for (let i = 1; i < THETA.length; i++) THETA[i] = THETA[i - 1] + rateAt((i - 0.5) * DT) * DT;
 const thetaAt = (t) => {
   const x = Math.max(0, t) / DT;
   const i = Math.min(THETA.length - 2, Math.floor(x));
@@ -124,13 +132,13 @@ function createOverlay(app) {
   ov.innerHTML = `<div class="band"></div><div class="cap"><div class="bar"></div><div class="k"></div><div class="m"></div></div>
     <div class="part"><div class="n"></div><div class="l"></div></div>
     <div class="chips"><div class="h">FIRING ORDER</div><div class="row">${ORDER.map((c) => `<div class="c" data-c="${c}">${c}</div>`).join('')}</div></div>
-    <div class="rpm"><div class="v"></div><div class="u">RPM · CRANK SHOWN 100× SLOWER</div><div class="bar"><div class="fill"></div></div></div>`;
+    <div class="rpm"><div class="v"></div><div class="u">RPM · CRANK SHOWN <span class="sl">100</span>× SLOWER</div><div class="bar"><div class="fill"></div></div></div>`;
   app.appendChild(ov);
   const fit = () => (ov.style.transform = `scale(${innerWidth / W})`);
   addEventListener('resize', fit);
   fit();
   const q = (s) => ov.querySelector(s);
-  return {band: q('.band'), cap: q('.cap'), k: q('.cap .k'), m: q('.cap .m'), part: q('.part'), pn: q('.part .n'), pl: q('.part .l'), chips: q('.chips'), chip: [...ov.querySelectorAll('.chips .c')], rpm: q('.rpm'), rv: q('.rpm .v'), rf: q('.rpm .fill')};
+  return {band: q('.band'), cap: q('.cap'), k: q('.cap .k'), m: q('.cap .m'), part: q('.part'), pn: q('.part .n'), pl: q('.part .l'), chips: q('.chips'), chip: [...ov.querySelectorAll('.chips .c')], rpm: q('.rpm'), sl: q('.rpm .sl'), rv: q('.rpm .v'), rf: q('.rpm .fill')};
 }
 // entrance 0.45 s expo-out rising 28 px; exit 0.22 s
 const showAt = (t, a, b) => {
@@ -151,7 +159,9 @@ export function makeShort() {
       resize,
       render(t) {
         const th = thetaAt(t);
-        st.frame(th, explodeAt(t), cutAt(t), camAt(t));
+        // motion blur only where the pistons show (the section) and the crank runs fast
+        const nb = cutAt(t) < 5e3 && fastW(t) > 0.01 ? blurSamples(rateAt(t)) : 1;
+        st.blur(nb, (f) => st.frame(thetaAt(t - f * 0.5 / 30), explodeAt(t), cutAt(t), camAt(t)));
         // caption
         const c = TL.captions.find(([a, b]) => t >= a && t <= b);
         if (c) {
@@ -185,6 +195,7 @@ export function makeShort() {
         ui.rpm.style.opacity = rOn;
         ui.rv.textContent = (Math.round(r / 50) * 50).toLocaleString('en-US');
         ui.rf.style.width = `${clamp01(r / 13000) * 100}%`;
+        ui.sl.textContent = Math.round((r * 6) / rateAt(t));
         void THREE;
         return {};
       },

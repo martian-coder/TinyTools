@@ -54,3 +54,20 @@ export const burn = (i, th) => {
   const p = psi(i, th);
   return p < 90 ? Math.pow(1 - p / 90, 1.6) : 0;
 };
+
+// ------------------------------------------------------------ on-screen crank speed
+// Real speed is far beyond a 30 fps frame (13,000 rpm = 2,600° a frame), so the films show the crank slowed down, but
+// the slow-down shrinks as the rpm climbs: the on-screen speed keeps rising with the real one, all the way to the
+// 120° a frame where the eye still reads a stroke (with motion blur), instead of being held at one capped speed.
+const SPD = [[250, 900], [1000, 1300], [4000, 2000], [9000, 2900], [13000, 3600]]; // [rpm, shown °/s]
+export const shownDps = (rpm) => {
+  if (rpm <= SPD[0][0]) return (rpm / SPD[0][0]) * SPD[0][1];
+  for (let k = 0; k < SPD.length - 1; k++) {
+    const [r0, d0] = SPD[k];
+    const [r1, d1] = SPD[k + 1];
+    if (rpm <= r1) return d0 + (d1 - d0) * (Math.log(rpm / r0) / Math.log(r1 / r0));
+  }
+  return SPD[SPD.length - 1][1] * Math.pow(rpm / SPD[SPD.length - 1][0], 0.6);
+};
+/** motion-blur sub-frames for a crank turning dps °/s at fps: none below ~28° a frame, then 2, then 3 */
+export const blurSamples = (dps, fps = 30) => (dps / fps < 28 ? 1 : dps / fps < 60 ? 2 : 3);
