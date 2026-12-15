@@ -1,0 +1,111 @@
+{
+ "duration": 24,
+ "rpm": [
+  [
+   0,
+   0
+  ],
+  [
+   3.0,
+   0
+  ],
+  [
+   3.5,
+   250
+  ],
+  [
+   5.4,
+   250
+  ],
+  [
+   5.9,
+   4400
+  ],
+  [
+   6.6,
+   4000
+  ],
+  [
+   10.2,
+   4000
+  ],
+  [
+   16.5,
+   13000
+  ],
+  [
+   19.6,
+   13000
+  ],
+  [
+   20.8,
+   4300
+  ],
+  [
+   24,
+   4000
+  ]
+ ],
+ "starter": [
+  3.0,
+  5.6
+ ],
+ "catch": 5.45,
+ "captions": [
+  [
+   0.3,
+   2.9,
+   "ZOOM IN ON",
+   "ONE CYLINDER"
+  ],
+  [
+   3.1,
+   5.4,
+   "THE STARTER",
+   "TURNS IT OVER"
+  ],
+  [
+   5.6,
+   9.9,
+   "IT FIRES",
+   "SUCK \u00b7 SQUEEZE \u00b7 BANG \u00b7 BLOW"
+  ],
+  [
+   10.1,
+   13.0,
+   "NOW OPEN IT UP",
+   "0 \u2192 13,000 RPM"
+  ],
+  [
+   13.2,
+   16.3,
+   "THE PISTON STOPS & REVERSES",
+   "433 TIMES A SECOND"
+  ],
+  [
+   16.5,
+   19.5,
+   "AT EACH END OF THE STROKE",
+   "\u2248 5,700 G"
+  ],
+  [
+   19.8,
+   23.7,
+   "TWELVE OF THESE TOGETHER",
+   "OVER 650 HP"
+  ]
+ ],
+ "strokes": [
+  6.2,
+  9.8
+ ],
+ "beats": [
+  0,
+  3,
+  5.45,
+  10.2,
+  13.2,
+  16.5,
+  19.6
+ ]
+}

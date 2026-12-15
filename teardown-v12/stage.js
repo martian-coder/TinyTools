@@ -14,7 +14,7 @@ export const BG = {top: '#f3f3f4', mid: '#e9eaec', low: '#e1e2e5'};
 export const MM = 0.001;
 export const FLOOR_Y = -0.245;
 
-export function createStage({canvas}) {
+export function createStage({canvas, fov = 26}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance'});
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -37,7 +37,7 @@ export function createStage({canvas}) {
     tex.colorSpace = THREE.SRGBColorSpace;
     scene.background = tex;
   }
-  const camera = new THREE.PerspectiveCamera(26, 16 / 9, 0.05, 30);
+  const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.05, 30);
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: 8}));
   composer.addPass(new RenderPass(scene, camera));
   const gtao = new GTAOPass(scene, camera, 4, 4);
@@ -85,7 +85,7 @@ export function createStage({canvas}) {
   const sun = new THREE.DirectionalLight('#ffffff', 2.3);
   sun.position.set(-1.4, 3.4, 1.8);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, {left: -1, right: 1, top: 1, bottom: -1, near: 0.5, far: 9});
+  Object.assign(sun.shadow.camera, {left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 9});
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.radius = 14;
   sun.shadow.blurSamples = 24;
@@ -126,6 +126,9 @@ export function createStage({canvas}) {
     const {tx, ty, tz, az, el, d} = cam;
     camera.position.set(tx + d * Math.cos(el) * Math.sin(az), ty + d * Math.sin(el), tz + d * Math.cos(el) * Math.cos(az));
     camera.lookAt(tx, ty, tz);
+    // sy: shift the picture down by sy overlay pixels (room for captions above), 0 in the landscape film
+    if (cam.sy) camera.setViewOffset(size.w, size.h, 0, -cam.sy, size.w, size.h);
+    else camera.clearViewOffset();
     camera.updateMatrixWorld();
     composer.render();
   };

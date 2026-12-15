@@ -366,21 +366,22 @@ export function buildEngine() {
       c.rod.rotation.set(0, 0, Math.atan2(pin.y - big.y, pin.x - big.x) - Math.PI / 2);
       const b = burn(i, th);
       glowMat[i].opacity = 0.85 * b;
-      c.glow.visible = b > 0.01;
+      c.glow.visible = b > 0.01 && cutZ < 5e3; // only in the section: with the heads off it would poke out of the bores
     });
     // explode: every assembly moves out along its own axis
-    const e = ex;
+    // ex: one number for everything, or a per-assembly object {head, cover, intake, exhaust, sump, front}
+    const X = typeof ex === 'number' ? {head: ex, cover: ex, intake: ex, exhaust: ex, sump: ex, front: ex} : {head: 0, cover: 0, intake: 0, exhaust: 0, sump: 0, front: 0, ...ex};
     for (const [bank, b] of Object.entries(banks)) {
       const B = BANK[bank];
       const along = (o, d) => o.position.copy(home.get(o)).add(tmp.set(0, d, 0));
       along(b.blk, 0);
-      along(b.head, 70 * e);
-      along(b.cover, 170 * e);
-      b.intake.position.copy(home.get(b.intake)).add(tmp.set(B.b[0] * 260 * e - B.out * 40 * e, B.b[1] * 260 * e, 0));
-      b.exhaust.position.copy(home.get(b.exhaust)).add(tmp.set(B.out * 160 * e, -40 * e, -30 * e));
+      along(b.head, 70 * X.head);
+      along(b.cover, 170 * X.cover);
+      b.intake.position.copy(home.get(b.intake)).add(tmp.set(B.b[0] * 260 * X.intake - B.out * 100 * X.intake, B.b[1] * 260 * X.intake, 0));
+      b.exhaust.position.copy(home.get(b.exhaust)).add(tmp.set(B.out * 160 * X.exhaust, -40 * X.exhaust, -30 * X.exhaust));
     }
-    parts.sump.position.copy(home.get(parts.sump)).add(tmp.set(0, -110 * e, 0));
-    parts.front.position.copy(home.get(parts.front)).add(tmp.set(0, 0, 200 * e));
+    parts.sump.position.copy(home.get(parts.sump)).add(tmp.set(0, -110 * X.sump, 0));
+    parts.front.position.copy(home.get(parts.front)).add(tmp.set(0, 0, 200 * X.front));
   };
   update(0, 0);
   return {root, update, CLIP, cyl, banks, parts, crank, LEN};
