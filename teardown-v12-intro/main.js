@@ -28,7 +28,7 @@ const flyAt = (t) => smoother((t - TL.flyoff[0]) / TL.flyoff[1]);
 
 // ------------------------------------------------------------ camera
 const END = mainCamAt(0);
-const CAR = {tx: 0, ty: 0.08, tz: 0.85};
+const CAR = {tx: 0, ty: 0.1, tz: 1.05};
 const ENG = {tx: 0, ty: 0.2, tz: 0.0};
 // bullet time: slow into the turn, very fast through the middle, slow out of it
 const orbitEase = (u) => {
@@ -42,14 +42,14 @@ const camAt = (t) => {
   if (t < o0) {
     // the reveal: a slow push along the front three-quarter
     const k = smoother(t / o0);
-    c = {...CAR, az: mix(40, 30, k) * D2R, el: mix(7, 10, k) * D2R, d: mix(7.6, 6.7, k)};
+    c = {...CAR, az: mix(40, 30, k) * D2R, el: mix(7, 10, k) * D2R, d: mix(9.8, 8.6, k)};
   } else {
     const u = (t - o0) / (o1 - o0);
     const k = orbitEase(u);
     const az = (30 + 360 * k) * D2R;
     const el = (10 + 14 * Math.sin(Math.PI * clamp01(u))) * D2R;
     const m = smoother(u);
-    c = {tx: mix(CAR.tx, ENG.tx, m), ty: mix(CAR.ty, ENG.ty, m), tz: mix(CAR.tz, ENG.tz, m), az, el, d: mix(6.9, 3.9, smoother(u))};
+    c = {tx: mix(CAR.tx, ENG.tx, m), ty: mix(CAR.ty, ENG.ty, m), tz: mix(CAR.tz, ENG.tz, m), az, el, d: mix(8.6, 3.9, smoother(u))};
   }
   if (t > s0) {
     // settle onto the main film's first camera (same azimuth, one turn on)

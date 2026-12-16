@@ -15,29 +15,43 @@ const lerpKeys = (K, u) => {
 };
 
 const Z0 = -640; // gearbox end
-const Z1 = 540; // front, behind the driver
+const Z1 = 640; // front, the roll hoop behind the driver's head
 let YB = -128; // bottom edge, at the floor (lower when the cover sits on a car's sidepods)
-const WK = [[0, 255], [0.12, 300], [0.3, 345], [1, 345]];
-const HK = [[0, 235], [0.14, 330], [0.3, 495], [0.88, 515], [1, 515]];
+// bottom half-width and top height along the cover (u: 0 rear, 1 front): a coke-bottle waist into the gearbox
+const WK = [[0, 245], [0.14, 285], [0.32, 340], [1, 345]];
+const HK = [[0, 215], [0.12, 300], [0.22, 470], [0.4, 515], [0.85, 530], [1, 530]];
+const TOPW = 105; // half-width at the top: the section tapers from the pods up to a narrow spine
+// the engine's envelope (from engine.js): half-width at most 275 mm below y = 50, 220 below 150, 195 below 250,
+// 165 below 330 and 100 above that, 432 mm high; the taper below keeps 15 mm or more clear of it everywhere
 
 function profile(u) {
-  let W = lerpKeys(WK, u);
-  let H = lerpKeys(HK, u);
+  const W = lerpKeys(WK, u);
+  const H = lerpKeys(HK, u);
   // round both ends off: the ring shrinks to a point toward its centre
   let f = 1;
   if (u > 0.93) f *= Math.sqrt(Math.max(0, 1 - ((u - 0.93) / 0.07) ** 2));
   if (u < 0.04) f *= Math.sqrt(Math.max(0, 1 - ((0.04 - u) / 0.04) ** 2));
   const yc = YB + (H - YB) * 0.3;
-  const n = 2.7;
   const pts = [];
-  for (let i = 0; i <= 400; i++) {
-    const ph = (Math.PI * i) / 400;
-    const c = Math.cos(ph);
-    const s = Math.sin(ph);
-    const x0 = W * Math.sign(c) * Math.abs(c) ** (2 / n);
-    const y0 = YB + (H - YB) * Math.abs(s) ** (2 / n);
-    pts.push([x0 * f, yc + (y0 - yc) * f]);
+  const hw = (h) => {
+    const t = Math.min(1, Math.max(0, (h - 0.3) / 0.7));
+    const s = t * t * (3 - 2 * t);
+    return TOPW + (W - TOPW) * (1 - s);
+  };
+  // the +x side, from the bottom up to the shoulder, then an elliptical cap over the spine; the -x side mirrors it
+  const HC = 0.84;
+  const half = [];
+  for (let i = 0; i <= 120; i++) {
+    const h = (HC * i) / 120;
+    half.push([hw(h), YB + (H - YB) * h]);
   }
+  const [xs, ys] = half[half.length - 1];
+  for (let i = 1; i <= 80; i++) {
+    const th = (Math.PI / 2) * (i / 80);
+    half.push([xs * Math.cos(th), ys + (H - ys) * Math.sin(th)]);
+  }
+  const ring = [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
+  for (const [x, y0] of ring) pts.push([x * f, yc + (y0 - yc) * f]);
   // resample by arc length so v runs evenly round the section
   const L = [0];
   for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -156,8 +170,8 @@ export async function buildCover(brand = 'BYTEFLARE', {yb = -128} = {}) {
   // the airbox above the front: a duct that rises out of the spine, its mouth facing forward
   const black = new THREE.MeshPhysicalMaterial({color: '#121316', roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.07});
   const red = new THREE.MeshPhysicalMaterial({color: '#c8102e', roughness: 0.3, metalness: 0.1, clearcoat: 0.9, clearcoatRoughness: 0.1});
-  const ZM = 380;
-  const ZE = -180;
+  const ZM = 575;
+  const ZE = 0;
   const topAt = (z) => profile((z - Z0) / (Z1 - Z0)).H;
   const A = 78;
   const Bh = 92;
@@ -206,5 +220,58 @@ export async function buildCover(brand = 'BYTEFLARE', {yb = -128} = {}) {
   lip.scale.set(m0.a * 0.97, m0.b * 0.97, m0.a * 0.97);
   lip.position.set(0, m0.cy, m0.z + 1);
   group.add(lip);
+
+  // the T-camera on the airbox, black with a red tip
+  const tc = new THREE.Mesh(new THREE.BoxGeometry(80, 22, 36), black);
+  tc.position.set(0, m0.cy + m0.b + 14, ZM - 60);
+  group.add(tc);
+  const tcr = new THREE.Mesh(new THREE.BoxGeometry(84, 8, 38), red);
+  tcr.position.set(0, m0.cy + m0.b + 29, ZM - 60);
+  group.add(tcr);
+
+  // the shark fin: a thin plate from the airbox's tail down the spine to the rear wing, its name on both faces
+  const FIN = [[120, 380], [180, 640], [60, 660], [-400, 610], [-900, 520], [-1080, 470], [-1120, 380], [-1080, 60], [-640, 120], [-300, 330]];
+  const fs = new THREE.Shape();
+  FIN.forEach(([z, y], i) => (i ? fs.lineTo(z, y) : fs.moveTo(z, y)));
+  const T = 9;
+  const fg = new THREE.ExtrudeGeometry(fs, {depth: T, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 2});
+  fg.rotateY(-Math.PI / 2);
+  fg.translate(T / 2, 0, 0);
+  fg.computeVertexNormals();
+  const fin = new THREE.Mesh(fg, black);
+  fin.castShadow = true;
+  fin.receiveShadow = true;
+  group.add(fin);
+  // a red band along the fin's top edge
+  const band = new THREE.Shape();
+  [[180, 640], [60, 660], [-400, 610], [-900, 520], [-1080, 470], [-1075, 445], [-900, 492], [-400, 582], [60, 632], [170, 612]].forEach(([z, y], i) => (i ? band.lineTo(z, y) : band.moveTo(z, y)));
+  const bg = new THREE.ExtrudeGeometry(band, {depth: T + 3, bevelEnabled: false});
+  bg.rotateY(-Math.PI / 2);
+  bg.translate((T + 3) / 2, 0, 0);
+  group.add(new THREE.Mesh(bg, red));
+  for (const side of [1, -1]) {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 160;
+    const g = c.getContext('2d');
+    g.font = '800 130px Inter';
+    g.fillStyle = '#f4f4f2';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const w = g.measureText(brand).width;
+    g.translate(512, 80);
+    g.transform(1, 0, -0.18, 1, 0, 0);
+    g.scale(Math.min(1, 940 / w), 1);
+    g.fillText(brand, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(520, 81), new THREE.MeshBasicMaterial({map: tex, transparent: true, depthWrite: false, toneMapped: false}));
+    d.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    d.rotation.z = side > 0 ? -0.13 : 0.13; // follows the fin's falling top edge
+    d.position.set(side * (T / 2 + 2.6), 482, -600);
+    d.renderOrder = 4;
+    group.add(d);
+  }
   return group;
 }
