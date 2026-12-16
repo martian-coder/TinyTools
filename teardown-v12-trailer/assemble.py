@@ -38,9 +38,9 @@ lst = os.path.join(OUT, "concat-trailer.txt")
 with open(lst, "w") as f:
     for v in PIECES:
         f.write(f"file '{os.path.join(OUT, v)}'\n")
-FILM = "scale=1080:1920:flags=lanczos,eq=contrast=1.06:saturation=1.05,vignette=angle=0.55,noise=c0s=7:c0f=t+u"
+FILM = "scale=1080:1920:flags=lanczos,eq=contrast=1.06:saturation=1.05,vignette=angle=0.55,noise=c0s=4:c0f=t+u"
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", norm, "-i", wmp,
                 "-filter_complex", f"[0:v]{FILM}[v];[v][2:v]overlay=W-w-52:132[o]", "-map", "[o]", "-map", "1:a",
-                "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
+                "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
                 "-shortest", "-movflags", "+faststart", FINAL], check=True)
 print("wrote", FINAL)
