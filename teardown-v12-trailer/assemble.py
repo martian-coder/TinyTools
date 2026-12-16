@@ -21,7 +21,9 @@ LN = "loudnorm=I=-14:TP=-1.5:LRA=14"
 meas = subprocess.run(["ffmpeg", "-hide_banner", "-i", SND, "-af", LN + ":print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr
 m = json.loads(meas[meas.rindex("{") :])
 LN2 = f"{LN}:linear=true:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}"
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", SND, "-af", LN2, "-ar", "48000", norm], check=True)
+# the 16 kHz low-pass and a light limiter keep AAC from overshooting on the sharp metal hits (raw AAC hit +1.9 dBTP)
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", SND, "-af", LN2 + ",aresample=48000,lowpass=f=16000:p=2,alimiter=limit=0.5:attack=0.5:release=30:level=false",
+                "-ar", "48000", norm], check=True)
 
 font = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf" if os.path.exists("/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf") else "/usr/share/fonts/opentype/inter/Inter-Bold.otf", 38)
 word, track = "BYTEFLARE", 7
