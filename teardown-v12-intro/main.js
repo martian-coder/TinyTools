@@ -24,6 +24,7 @@ const lightsAt = (t) => {
 // the split: a burst (expo-out over its first second) then a slow bullet-time drift; the fly-off throws everything clear
 const [S0, SB, SD] = TL.split;
 const splitAt = (t) => (t < S0 ? 0 : 0.78 * expoOut((t - S0) / SB) + 0.22 * smoother((t - S0) / SD));
+const BOX = new THREE.Box3();
 const flyAt = (t) => smoother((t - TL.flyoff[0]) / TL.flyoff[1]);
 
 // ------------------------------------------------------------ camera
@@ -118,15 +119,22 @@ export function makeIntro() {
         // split the car: each assembly along its own direction, turning a little; the fly-off throws it clear and fades
         const s = splitAt(t);
         const f = flyAt(t);
+        st.frame(TH, 0, 5000, camAt(t));
+        st.camera.updateMatrixWorld();
         for (const {p, pos, fade} of home) {
           const k = s + 2.6 * f;
           p.obj.position.copy(pos).addScaledVector(p.dir, k);
           p.obj.rotation.set(p.rot[0] * k, p.rot[1] * k, p.rot[2] * k);
           // the floor is a big flat slab: it drops and goes first, so it never fills the bullet-time frame
-          if (p.name === 'floor') fade(1 - smoother((t - S0 - 0.1) / 0.9));
-          else fade(1 - smoother((t - TL.flyoff[0] - 0.3) / (TL.flyoff[1] - 0.2)));
+          let a = p.name === 'floor' ? 1 - smoother((t - S0 - 0.1) / 0.9) : 1 - smoother((t - TL.flyoff[0] - 0.3) / (TL.flyoff[1] - 0.2));
+          // the orbit must never pass through a drifting panel: anything near the lens dissolves before the camera reaches it
+          if (t > S0) {
+            BOX.setFromObject(p.obj);
+            a = Math.min(a, smoother((BOX.distanceToPoint(st.camera.position) - 1.6) / 2.4));
+          }
+          fade(a);
+          p.obj.visible = a > 0.02; // a zero-opacity part would still ghost into the AO pass
         }
-        st.frame(TH, 0, 5000, camAt(t));
         const c = TL.captions.find(([a, b]) => t >= a && t <= b);
         if (c) {
           const inn = expoOut((t - c[0]) / 0.45);

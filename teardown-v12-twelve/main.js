@@ -83,8 +83,8 @@ const CSS = `
 .tv .cap .k{font:600 24px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#e3172c}
 .tv .cap .m{font-weight:800;font-size:58px;line-height:1.04;letter-spacing:-.015em;margin-top:10px}
 .tv .cap .m.sm{font-size:48px}
-.tv .slow{position:absolute;left:48px;top:852px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
-.tv .pan{position:absolute;left:48px;right:96px;top:898px;text-align:left}
+.tv .slow{position:absolute;left:48px;top:892px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
+.tv .pan{position:absolute;left:48px;right:96px;top:938px;text-align:left}
 .tv .big{font:800 84px Inter,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
 .tv .lab{font:600 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:rgba(21,21,21,.6)}
 .tv .meter{height:7px;background:rgba(21,21,21,.12);margin:10px 0 16px;width:100%}
@@ -246,7 +246,7 @@ export function makeTwelve() {
         dome1.visible = domeMat.opacity > 0.004;
         // cut plane 4 m away: nothing clipped, but the engine counts it as the section and lets the firing glow
         st.blur(blurSamples(rateAt(t)), (f) => st.frame(thetaAt(t - (f * 0.5) / 30), ex, CUT, cam));
-        const panOp = 1 - smoother((t - TL.rebuild[0]) / 0.5);
+        const panOp = smoother(t / 0.35) * (1 - smoother((t - TL.rebuild[0]) / 0.5));
         ui.pan.style.opacity = panOp;
         ui.slow.style.opacity = panOp;
         // caption

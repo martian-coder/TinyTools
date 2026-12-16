@@ -101,11 +101,22 @@ crank = fit(read("crank-raw-v4.wav"), CRANK)
 twelve = fit(read("twelve-raw-v4.wav"), TWELVE)
 ref = loud(me)
 crank *= 0.75 * ref / loud(crank)
+# the spin-up: a soft air swell under the dissolve (the crank is still stopped), and the starter lifted to sit
+# just under idle, so the catch at 6.65 s is a step up rather than the engine arriving from nowhere
+tc = np.arange(len(crank)) / SR
+sm = lambda x: (lambda u: u * u * (3 - 2 * u))(np.clip(x, 0, 1))
+crank *= (1 + 2.6 * sm((tc - 3.9) / 0.4) * (1 - sm((tc - 6.6) / 0.3)))[:, None]
+rng = np.random.default_rng(7)
+air = np.cumsum(rng.standard_normal(len(crank)))
+air -= np.convolve(air, np.ones(2400) / 2400, mode="same")  # a 20 Hz high-pass: rushing air, no DC drift
+air /= np.abs(air).max() + 1e-9
+swell = sm(tc / 1.6) * (1 - sm((tc - 2.6) / 1.4))
+crank += (0.5 * ref / (loud(air[:, None] * np.ones((1, 2))) + 1e-9)) * (air * swell)[:, None] * np.array([[0.9, 1.0]])
 twelve *= 0.85 * ref / loud(twelve)
 S = lambda a, b: slice(int(a * SR), int(b * SR))
 eng = np.concatenate([np.zeros((int(INTRO * SR), 2)), edge(me[S(0, 88)]), edge(crank), edge(twelve), edge(me[S(88, 110)])])
 eng = reverb(soften(eng))
-fx = np.concatenate([fit(read("intro-fx.wav"), INTRO), mfx[S(0, 88)], np.zeros((int((CRANK + TWELVE) * SR), 2)), mfx[S(88, 110)]])
+fx = np.concatenate([0.65 * fit(read("intro-fx.wav"), INTRO), mfx[S(0, 88)], np.zeros((int((CRANK + TWELVE) * SR), 2)), mfx[S(88, 110)]])
 n = min(len(eng), len(fx))
 eng, fx = eng[:n], fx[:n]
 music = fit(read("music-v4.wav"), n / SR)
@@ -124,7 +135,13 @@ with wave.open(raw, "wb") as w:
     w.setframerate(SR)
     w.writeframes((mix * 32767).astype("<i2").tobytes())
 norm = os.path.join(OUT, f"final-audio-{V}.wav")
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", norm], check=True)
+# two-pass, linear: one gain for the whole film, so the quiet build-ups stay quiet and the hits keep their shape
+import json as _json
+LN = "loudnorm=I=-14:TP=-1.5:LRA=14"
+meas = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af", LN + ":print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr
+m = _json.loads(meas[meas.rindex("{") :])
+LN2 = f"{LN}:linear=true:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}"
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-af", LN2, "-ar", "48000", norm], check=True)
 if os.environ.get("AUDIO_ONLY"):
     sys.exit(print("wrote", norm))
 

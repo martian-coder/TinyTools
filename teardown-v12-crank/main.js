@@ -66,14 +66,14 @@ const CSS = `
 .cv .cap .m.sm{font-size:48px}
 .cv .stk{position:absolute;right:52px;top:560px;text-align:right;font:800 40px Inter,sans-serif;letter-spacing:.02em}
 .cv .stk i{display:block;font:600 23px 'JetBrains Mono',monospace;font-style:normal;color:rgba(21,21,21,.55);letter-spacing:.14em;margin-top:6px}
-.cv .pan{position:absolute;left:48px;right:96px;top:898px;text-align:left}
+.cv .pan{position:absolute;left:48px;right:96px;top:938px;text-align:left}
 .cv .rpm{font:800 84px Inter,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
 .cv .lab{font:600 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:rgba(21,21,21,.6)}
 .cv .meter{height:7px;background:rgba(21,21,21,.12);margin:10px 0 16px;width:100%}
 .cv .meter div{height:7px;background:#e3172c}
 .cv .row{display:flex;gap:26px}
 .cv .row .v{font:800 34px Inter,sans-serif;font-variant-numeric:tabular-nums}
-.cv .slow{position:absolute;left:48px;top:852px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
+.cv .slow{position:absolute;left:48px;top:892px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
 `;
 function createOverlay(app) {
   const st = document.createElement('style');
@@ -113,6 +113,13 @@ export function makeCrank() {
     const others = eng.cyl.filter((_, i) => i > 0);
     const fadeOthers = makeFader(others.flatMap((c) => [c.pst, c.rod]), (o) => others.some((c) => c.glow === o));
     const fadeCrank = makeFader(eng.crank.children.filter((_, i) => i !== 7)); // the front throw stays
+    // gunmetal webs here: in the close-up a near-black counterweight blurs into a hole behind the glass bore
+    eng.crank.traverse((o) => {
+      if (o.isMesh && o.material.color && o.material.color.getHexString() === '202227') {
+        o.material = o.material.clone();
+        o.material.color.set('#6b6f76');
+      }
+    });
     let shade = null;
     st.scene.traverse((o) => {
       if (o.material && o.material.isShadowMaterial) shade = o;
@@ -179,7 +186,7 @@ export function makeCrank() {
         }
         // the stroke name beside the bore while it idles slowly enough to follow
         const so = showAt(t, TL.strokes[0], TL.strokes[1]).op;
-        const panOp = smoother((t - S1 + 1.2) / 0.6);
+        const panOp = smoother((t - S1 + 1.2) / 0.6) * (1 - smoother((t - TL.duration + 0.35) / 0.35));
         ui.pan.style.opacity = panOp;
         ui.slow.style.opacity = panOp;
         const p = psi(0, th);
