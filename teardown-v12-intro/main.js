@@ -129,6 +129,7 @@ export function makeIntro() {
           let a = p.name === 'floor' ? 1 - smoother((t - S0 - 0.1) / 0.9) : 1 - smoother((t - TL.flyoff[0] - 0.3) / (TL.flyoff[1] - 0.2));
           // the orbit must never pass through a drifting panel: anything near the lens dissolves before the camera reaches it
           if (t > S0) {
+            p.obj.updateMatrixWorld(true);
             BOX.setFromObject(p.obj);
             a = Math.min(a, smoother((BOX.distanceToPoint(st.camera.position) - 1.6) / 2.4));
           }

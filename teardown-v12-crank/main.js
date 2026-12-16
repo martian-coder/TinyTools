@@ -114,10 +114,15 @@ export function makeCrank() {
     const fadeOthers = makeFader(others.flatMap((c) => [c.pst, c.rod]), (o) => others.some((c) => c.glow === o));
     const fadeCrank = makeFader(eng.crank.children.filter((_, i) => i !== 7)); // the front throw stays
     // gunmetal webs here: in the close-up a near-black counterweight blurs into a hole behind the glass bore
+    // (they go back to black over the last seconds, to match the all-twelve scene that follows)
+    const webs = [];
+    const WEB_LIGHT = new THREE.Color('#6b6f76');
+    const WEB_DARK = new THREE.Color('#202227');
     eng.crank.traverse((o) => {
       if (o.isMesh && o.material.color && o.material.color.getHexString() === '202227') {
         o.material = o.material.clone();
-        o.material.color.set('#6b6f76');
+        o.material.color.copy(WEB_LIGHT);
+        webs.push(o.material);
       }
     });
     let shade = null;
@@ -186,6 +191,8 @@ export function makeCrank() {
         }
         // the stroke name beside the bore while it idles slowly enough to follow
         const so = showAt(t, TL.strokes[0], TL.strokes[1]).op;
+        const wk = smoother((t - TL.duration + 1.8) / 1.6);
+        for (const m of webs) m.color.lerpColors(WEB_LIGHT, WEB_DARK, wk);
         const panOp = smoother((t - S1 + 1.2) / 0.6) * (1 - smoother((t - TL.duration + 0.35) / 0.35));
         ui.pan.style.opacity = panOp;
         ui.slow.style.opacity = panOp;
