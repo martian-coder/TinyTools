@@ -110,6 +110,26 @@ export function makeTrailer() {
     const car = await buildCar('BYTEFLARE');
     st.scene.add(car.root);
     const home = car.parts.map((p) => ({p, pos: p.obj.position.clone()}));
+    // spinning wheels: each wheel's meshes move onto a hub pivot at the axle, so the hub can roll about x
+    const hubs = [];
+    for (const p of car.parts.filter((q) => /^w[FR][LR]$/.test(q.name))) {
+      const box = new THREE.Box3().setFromObject(p.obj);
+      const c = box.getCenter(new THREE.Vector3());
+      const hub = new THREE.Group();
+      hub.position.copy(c);
+      for (const ch of [...p.obj.children]) {
+        ch.position.sub(c);
+        hub.add(ch);
+      }
+      p.obj.add(hub);
+      hubs.push(hub);
+    }
+    // a glossy dark studio floor under the car: it catches the key light as a pool and mirrors the bodywork softly
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({color: '#2a2b2e', roughness: 0.32, metalness: 0.0, envMapIntensity: 0.6}));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.247;
+    floor.receiveShadow = true;
+    st.scene.add(floor);
     const key = new THREE.SpotLight('#ffffff', 0, 0, 0.2, 0.7, 2);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -162,7 +182,8 @@ export function makeTrailer() {
         ui.ttl.style.opacity = s.title ? smoother(lin(u, 0.25, 0.55)) : 0;
         ui.ttl.style.transform = s.title ? `scale(${1.04 - 0.04 * smoother(u)})` : '';
         st.lights(s.title ? s.amb : Math.max(s.amb, 0.15));
-        st.scene.backgroundIntensity = 0.012;
+        st.scene.backgroundIntensity = s.kind === 'car' ? 0.1 : 0.03; // a grey studio behind the car, near-black behind the engine
+        floor.visible = s.kind === 'car' && !s.split;
         if (!s.title) st.scene.environmentIntensity = Math.max(st.scene.environmentIntensity, 0.2);
         if (s.refl) st.scene.environmentIntensity = 0.35; // the car's black paint needs something to reflect
         car.root.visible = s.kind === 'car';
@@ -204,12 +225,24 @@ export function makeTrailer() {
         }
         // the rim breathes with the firing at revs
         if (rpm > 5000) rim.intensity *= 0.85 + 0.15 * Math.sin(t * 47);
+        const spin = (tt) => {
+          for (const h of hubs) h.rotation.x = (s.kind === 'car' && !s.split ? 2 * Math.PI * 2.2 : 0) * tt;
+        };
+        spin(t);
+        if (s.kind === 'car' && !s.split && !s.blur) {
+          // three sub-frames so the tyre lettering smears like a real wheel at speed
+          st.blur(3, (f) => {
+            spin(t + (f - 0.5) / 30);
+            st.frame(th0, ex, cut, cam);
+          });
+          return {};
+        }
         if (s.blur) {
           const dt = 1 / 30;
-          st.blur(s.blur, (f) => st.frame(th0, ex, cut, {...cam, ...(() => {
+          st.blur(s.blur, (f) => (spin(t + (f - 0.5) / 30), st.frame(th0, ex, cut, {...cam, ...(() => {
             const c2 = s.cam(clamp01((t - dt * 0.5 + f * dt - s.t[0]) / (s.t[1] - s.t[0])));
             return {tx: c2.tx, ty: c2.ty, tz: c2.tz, az: c2.az * D2R, el: c2.el * D2R, d: c2.d};
-          })()}));
+          })()})));
         } else st.blur(blurSamples(dps), (f) => st.frame(th0 - dps * (0.5 - f) * 0.5 / 30, ex, cut, cam));
         return {};
       },
