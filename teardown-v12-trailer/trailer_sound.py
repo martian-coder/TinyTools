@@ -141,8 +141,6 @@ heartbeat(22.25, 3, bpm=78, g=0.55)
 # shot 8: the one slow bang (a V12 crack slowed 4x, deep and long)
 bang = speed(load("Ferrari_312_68_(1968)", 3.30, 3.62), 0.25)
 put(fade(reverb(bang, 3.0, 0.45), 0.005, 0.5), 23.45, 0.4)
-suck = speed(boom(0.8, 60, 1.2)[::-1], 1.0)
-put(suck[-int(0.4 * SR) :], 24.6, 0.4)
 
 # ---------------------------------------------------------------- the drop: real F1 engines on every cut
 MONTAGE = [
@@ -162,8 +160,16 @@ for at, until, f, a, g in MONTAGE:
     x = load(f, a, a + (until - at) + 0.12)
     put(fade(x, 0.012, 0.1), at, 2.3 * g)
 # a hit on every cut, the biggest on the drop and on the slam back together
-for at, *_ in MONTAGE:
-    put(boom(0.5, 48, 1.5), at, 0.35)
+def crack(g=1.0):
+    n = int(0.6 * SR)
+    t = np.arange(n) / SR
+    x = lp_fft(rng.standard_normal((n, 2)), 9000, hp=900) * env(n, 0.0008, 0.07)[:, None]
+    return g * x
+
+
+for k, (at, *_) in enumerate(MONTAGE):
+    put(boom(0.5, 48, 1.5), at, 0.35 if k != 1 else 0.6)
+    put(crack(), at, 0.5 if k != 1 else 0.8)  # a broadband edge, so the hit survives a phone speaker
 put(boom(1.2, 44, 5.0), 25.0, 0.5)
 put(boom(1.0, 46, 3.0), 36.3, 0.55)
 
@@ -181,7 +187,7 @@ h = h[: int(7.0 * SR)]
 bed = load("Alfa_Romeo_182_(1982)", 1.0, 8.0)[: len(h)]
 hero_mix = 0.75 * h + 0.45 * bed
 hero_mix *= np.linspace(0.85, 1.15, len(hero_mix))[:, None]  # climbing to the cut
-put(fade(hero_mix, 0.05, 0.02), 38.0, 2.4)
+put(fade(hero_mix, 0.05, 0.02), 38.0, 3.6)
 put(riser(3.0), 42.0, 0.18)
 
 # ---------------------------------------------------------------- the title and the button
@@ -196,6 +202,12 @@ put(fade(reverb(blip, 2.5, 0.35), 0.02, 0.6), 52.4, 1.4)
 
 # ---------------------------------------------------------------- master
 mix = out[:N]
+# the beat before the drop is dead silence
+i0, i1, r = int(24.6 * SR), int(25.0 * SR), int(0.03 * SR)
+gate = np.ones(N)
+gate[i0 : i0 + r] = np.linspace(1, 0, r)
+gate[i0 + r : i1] = 0
+mix = mix * gate[:, None]
 mix = np.tanh(mix * 1.6) / 1.6  # glue the hits and engines together
 mix /= np.abs(mix).max() * 1.12
 with wave.open(sys.argv[1], "wb") as w:
