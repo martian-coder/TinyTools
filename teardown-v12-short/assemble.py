@@ -20,7 +20,8 @@ import numpy as np
 OUT = sys.argv[1]
 FINAL = sys.argv[2]
 SR = 48000
-VIDEO = [f"v3-main{k}.mp4" for k in range(8)] + [f"v3-crank{k}.mp4" for k in range(4)] + [f"v3-twelve{k}.mp4" for k in range(4)] + ["v3-main8.mp4", "v3-main9.mp4"]
+# the main film in 5.5 s pieces (m00-m15 = 0-88 s, m16-m19 = 88-110 s), the inserts in 6 s and 5 s pieces
+VIDEO = [f"v3-m{k:02d}.mp4" for k in range(16)] + [f"v3-crank{k}.mp4" for k in range(4)] + [f"v3-twelve{k}.mp4" for k in range(4)] + [f"v3-m{k:02d}.mp4" for k in range(16, 20)]
 
 
 def read(name):
