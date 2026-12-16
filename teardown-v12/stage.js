@@ -92,7 +92,8 @@ export function createStage({canvas, fov = 26}) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.002;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#cfd0d3', 0.7));
+  const hemi = new THREE.HemisphereLight('#ffffff', '#cfd0d3', 0.7);
+  scene.add(hemi);
 
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({color: '#5d636c', opacity: 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8}));
   shade.rotation.x = -Math.PI / 2;
@@ -124,6 +125,7 @@ export function createStage({canvas, fov = 26}) {
     gtao.normalMaterial.clippingPlanes = cutZ < 5e3 ? [eng.CLIP] : null;
     gtao.normalMaterial.needsUpdate = true;
     const {tx, ty, tz, az, el, d} = cam;
+    if (cam.up) camera.up.set(cam.up[0], cam.up[1], cam.up[2]).normalize();
     camera.position.set(tx + d * Math.cos(el) * Math.sin(az), ty + d * Math.sin(el), tz + d * Math.cos(el) * Math.cos(az));
     camera.lookAt(tx, ty, tz);
     // sy: shift the picture down by sy overlay pixels (room for captions above), 0 in the landscape film
@@ -167,5 +169,13 @@ export function createStage({canvas, fov = 26}) {
     }
     g.globalAlpha = 1;
   };
-  return {renderer, scene, camera, eng, resize, frame, project, size, blur};
+  // the studio's light level, 0 (dark) to 1 (the normal studio): for the intro, where the lights come up on the engine
+  const lights = (k) => {
+    sun.intensity = 2.3 * k;
+    hemi.intensity = 0.7 * k;
+    scene.environmentIntensity = k;
+    scene.backgroundIntensity = Math.max(0.035, k);
+    shade.material.opacity = 0.3 * k;
+  };
+  return {renderer, scene, camera, eng, resize, frame, project, size, blur, lights, sun};
 }

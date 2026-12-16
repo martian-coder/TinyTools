@@ -93,13 +93,13 @@ eng *= 0.55 + 0.75 * load  # opens up with the throttle
 
 # combustion grit: noise gated by each firing, so the bark has texture
 pulse = np.clip(np.cos(ph_fire), 0, 1) ** 6
-grit = bandnoise(N, 300, 5000) * pulse * (0.12 + 0.35 * load)
+grit = bandnoise(N, 300, 4200) * pulse * (0.08 + 0.22 * load)
 
 # ------------------------------------------------------------ intake roar, gear whine, valve tick
 roar = bandnoise(N, 180, 2600) * (0.05 + 0.4 * load**1.5) * (0.7 + 0.3 * np.cos(ph_fire))
 whine = 0.035 * (0.4 + load) * np.sin(37 * ph_rev) + 0.02 * (0.3 + load) * np.sin(74 * ph_rev + 1.0)
 ph_valve = 12 * ph_rev  # 48 valves, a tick per lift, felt as a 12th order buzz
-tick = bandnoise(N, 3000, 9000) * np.clip(np.cos(ph_valve), 0, 1) ** 40 * 0.12 * (1 - 0.6 * load)
+tick = bandnoise(N, 3000, 8000) * np.clip(np.cos(ph_valve), 0, 1) ** 40 * 0.06 * (1 - 0.6 * load)
 
 engine = eng + grit + roar + whine + tick
 if "catch" in TL:
@@ -144,6 +144,22 @@ def whoosh(dur=0.9, seed=0):
     return x * env
 
 
+def ratchet(clicks=7, rate=11.0, seed=0):
+    """a socket wrench: sharp little pawl clicks, each a short ring of steel"""
+    r = np.random.default_rng(seed)
+    n = int((clicks / rate + 0.2) * SR)
+    y = np.zeros(n)
+    m = int(0.05 * SR)
+    tt = np.arange(m) / SR
+    for k in range(clicks):
+        c = r.standard_normal(m) * np.exp(-tt / 0.003) * 0.6
+        for f, a in ((2900, 0.5), (4700, 0.35), (6900, 0.2)):
+            c += a * np.sin(2 * np.pi * f * r.uniform(0.97, 1.03) * tt) * np.exp(-tt / 0.012)
+        i = int((k / rate + r.uniform(-0.004, 0.004)) * SR)
+        y[max(0, i) : max(0, i) + m] += c[: len(y[max(0, i) : max(0, i) + m])] * (0.8 + 0.2 * r.uniform())
+    return y
+
+
 def scrape(dur=1.3):
     n = int(dur * SR)
     tt = np.arange(n) / SR
@@ -163,11 +179,13 @@ def put(at, sig, gain):
 
 pd = TL.get("partDur", 1.0)
 for k, (name, at) in enumerate(TL.get("explode", {}).items()):
+    put(at - 0.75, ratchet(6, 12.0, 60 + k), 0.16)  # the bolts come out first
     put(at - 0.05, whoosh(0.7, k), 0.18)
     put(at + pd * 0.55, clunk(0.9, 1.0 + 0.06 * k, k), 0.5)  # lands at the end of its overshoot
 for k, (name, at) in enumerate(TL.get("assemble", {}).items()):
     put(at - 0.05, whoosh(0.6, 10 + k), 0.14)
     put(at + pd * 0.8, clunk(0.8, 0.92 + 0.05 * k, 20 + k), 0.6)  # seated
+    put(at + pd * 0.8 + 0.25, ratchet(4, 14.0, 80 + k), 0.12)  # and bolted down
 if "boost" in TL:
   b0, b1, b2, b3 = TL["boost"]
   put(b0, whoosh(b1 - b0 + 0.4, 40), 0.2)  # heads, covers and intake lift away for the bores shot

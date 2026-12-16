@@ -1,8 +1,8 @@
-"""Dramatic score for the whole 2:34 Short, synthesised (no samples, no licences). D minor, 96 bpm.
+"""Dramatic score for the whole 2:49 Short, synthesised (no samples, no licences). D minor, 96 bpm.
 
 Low string pad and a sixteenth-note ostinato that build with an intensity curve, taiko-style drums, risers into the
-big moments and braam + boom impacts on them. Times are on the FINAL cut: main film 0-88 s, the single-cylinder
-spin-up 88-112, the all-twelve scene 112-132, the main film's last 22 s 132-154.
+big moments and braam + boom impacts on them. Times are on the FINAL cut: the F1-car intro 0-12 s, main film 12-100,
+the single-cylinder spin-up 100-125.2, the all-twelve scene 125.2-147.2, the main film's last 22 s 147.2-169.2.
 
     python3 music.py out.wav
 """
@@ -13,7 +13,7 @@ import wave
 import numpy as np
 
 SR = 48000
-DUR = 154.0
+DUR = 169.2
 N = int(SR * DUR)
 t = np.arange(N) / SR
 rng = np.random.default_rng(7)
@@ -71,14 +71,12 @@ def put(buf, at, sig, g=1.0):
 
 # ------------------------------------------------------------ the shape of the film
 # intensity 0..1 drives every layer; marks are on the final cut
-INT = [(0, 0.55), (4.4, 0.3), (12, 0.4), (20.0, 0.5), (20.6, 0.8), (29.4, 0.6), (40, 0.62), (60, 0.68), (67.5, 0.72),
-       (74.8, 0.85), (75.2, 1.0), (87.6, 1.0), (88.2, 0.2), (93.2, 0.3), (93.6, 0.6), (98.0, 0.65), (104.4, 1.0),
-       (108.0, 0.85), (111.8, 0.6), (112.2, 0.45), (122.8, 0.6), (127.0, 1.0), (131.6, 0.85), (132.2, 0.55),
-       (138.4, 0.7), (143.0, 1.0), (147.6, 0.9), (148.4, 0.45), (154, 0.0)]
+# the intro is 12 s (the car, its split and the bullet-time orbit); every later mark is on the final cut
+INT = [(0, 0.12), (2.2, 0.15), (3.1, 0.4), (3.9, 0.5), (4.05, 0.85), (9.2, 0.7), (12.0, 0.45), (24.0, 0.4), (32.0, 0.5), (32.6, 0.8), (41.4, 0.6), (52, 0.62), (72, 0.68), (79.5, 0.72), (86.8, 0.85), (87.2, 1.0), (96.6, 0.9), (99.6, 0.3), (100.2, 0.2), (106.4, 0.3), (106.8, 0.6), (111.2, 0.65), (117.6, 1.0), (121.2, 0.85), (125.0, 0.6), (125.4, 0.45), (136.0, 0.6), (140.2, 1.0), (144.6, 0.85), (147.4, 0.55), (153.6, 0.7), (158.2, 1.0), (162.8, 0.9), (163.6, 0.45), (169.2, 0.0)]
 inten = curve(INT, t)
-IMPACTS = [(0.05, 0.6), (4.8, 0.7), (11.84, 0.5), (20.4, 1.0), (75.0, 1.0), (88.0, 0.7), (93.45, 0.8), (104.5, 1.0),
-           (112.0, 0.6), (127.0, 1.0), (143.0, 1.0), (148.0, 1.0)]
-RISERS = [(17.6, 20.4), (71.0, 75.0), (98.2, 104.5), (123.0, 127.0), (138.5, 143.0)]
+# soft hits only (a low boom, the braam kept low and dark): the lights, the split, the big beats after
+IMPACTS = [(2.26, 0.3), (4.0, 0.9), (16.8, 0.3), (23.84, 0.35), (32.4, 0.8), (87.0, 0.8), (106.65, 0.6), (117.7, 0.8), (140.2, 0.8), (158.2, 0.8), (163.2, 0.9)]
+RISERS = [(2.8, 4.0), (29.6, 32.4), (83.0, 87.0), (111.4, 117.7), (136.2, 140.2), (153.7, 158.2)]
 
 # chords, two bars each: Dm  Bb  F  C  (i VI III VII), as MIDI roots plus voicings
 PROG = [(50, [62, 65, 69]), (46, [62, 65, 70]), (53, [60, 65, 69]), (48, [60, 64, 67])]
@@ -193,8 +191,8 @@ def impact(vel=1.0):
     for m in (26, 38, 45, 50):  # a braam: D1, D2, A2, D3 saws, filter swelling open then closing
         br += saw(hz(m), n, 0.0, 16)
     sweep = np.exp(-tt / 1.6) * (1 - np.exp(-tt / 0.04))
-    br = fft_lp(br, 900) * sweep * 0.35
-    crash = rng.standard_normal(n) * np.exp(-tt / 0.6) * 0.08
+    br = fft_lp(br, 520) * sweep * 0.14
+    crash = rng.standard_normal(n) * np.exp(-tt / 0.6) * 0.02
     crash = crash - fft_lp(crash, 2500)
     return vel * (1.0 * boom + br + crash)
 

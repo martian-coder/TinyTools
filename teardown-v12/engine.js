@@ -41,7 +41,9 @@ export function buildEngine() {
     blue: new THREE.MeshStandardMaterial({color: '#2b5fae', roughness: 0.4, metalness: 0.6, ...C}),
     // the section face: raw cast metal, light, so the moving parts read against it
     cut: new THREE.MeshStandardMaterial({color: '#cfcac1', roughness: 0.7, metalness: 0, side: THREE.BackSide, ...C}),
+    liner: new THREE.MeshStandardMaterial({color: '#8d9197', roughness: 0.35, metalness: 0.6, emissive: '#26272a', side: THREE.BackSide, ...C}),
     intAlu: new THREE.MeshStandardMaterial({color: '#e0e2e5', roughness: 0.25, metalness: 0.9}),
+    intCrown: new THREE.MeshStandardMaterial({color: '#d4d7db', roughness: 0.32, metalness: 0.8, emissive: '#2c2d2f'}),
     intSatin: new THREE.MeshStandardMaterial({color: '#b8bcc2', roughness: 0.4, metalness: 0.85}),
     intSteel: new THREE.MeshStandardMaterial({color: '#c4c8cd', roughness: 0.22, metalness: 1}),
     // colour accents, the palette of the teardown kit's V8: a racing red, bronze bearings, gold, blue
@@ -95,19 +97,7 @@ export function buildEngine() {
   root.add(lower);
   parts.lower = lower;
   shell(lower, rbox(250, 110, LEN, 14).translate(0, -20, 0));
-  // the bank skirts: a wedge from the crankcase up to each bank's block
-  for (const bank of ['L', 'R']) {
-    const s = BANK[bank].out;
-    const sh = new THREE.Shape();
-    sh.moveTo(s * 20, 30);
-    sh.lineTo(s * 125, 30);
-    sh.lineTo(s * 140, 90);
-    sh.lineTo(s * 40, 150);
-    sh.lineTo(s * 20, 120);
-    const g = new THREE.ExtrudeGeometry(sh, {depth: LEN - 20, bevelEnabled: true, bevelThickness: 4, bevelSize: 4, bevelSegments: 2, curveSegments: 4});
-    g.translate(0, 0, -(LEN - 20) / 2);
-    shell(lower, g);
-  }
+  // (no solid skirts up to the banks: they would fill the bores, which are hollow now and show their pistons)
   // external ribs on the crankcase sides, one per bulkhead
   for (let k = 0; k <= 6; k++) {
     const z = (3 - k) * E.pitch;
@@ -205,7 +195,7 @@ export function buildEngine() {
     add(pst, pistonGeo, M.intSkirt);
     add(pst, new THREE.CylinderGeometry(E.bore / 2 + 0.05, E.bore / 2 + 0.05, 8, 56, 1, true), M.intAlu).position.y = 16; // polished crown land
     for (const y of [10.2, 6.5]) add(pst, new THREE.CylinderGeometry(E.bore / 2 + 0.15, E.bore / 2 + 0.15, 1.2, 56, 1, true), M.intSteel).position.y = y; // rings
-    add(pst, crownGeo, M.intSatin).position.y = 22.4;
+    add(pst, crownGeo, M.intCrown).position.y = 22.4;
     const glow = new THREE.Mesh(new THREE.CylinderGeometry(E.bore / 2 - 1, E.bore / 2 - 1, 1, 40, 1, false), glowMat[i]);
     glow.renderOrder = 2;
     glow.position.y = 30;
@@ -213,7 +203,7 @@ export function buildEngine() {
     const gp = add(pst, new THREE.CylinderGeometry(9, 9, E.bore - 10, 20), M.intSteel);
     gp.rotation.x = Math.PI / 2;
     const rod = add(root, rodGeo, M.intSteel);
-    return {cy, g, pst, rod, glow};
+    return {cy, g, pst, rod, glow, gain: 1};
   });
 
   // ------------------------------------------------------------ block banks, heads, cam covers (per bank)
@@ -226,10 +216,47 @@ export function buildEngine() {
     frame.rotation.z = B.rotZ;
     frame.position.z = zc;
     root.add(frame);
-    // the bank block: a box with the bores in it (rendered as a shell; the section opens it up)
+    // the bank block, built hollow so the pistons show in their bores once the head is off: a deck plate with twelve
+    // holes, a liner down each bore (honed inside: the section colour), side and end walls round a water jacket
     const blk = new THREE.Group();
     frame.add(blk);
-    shell(blk, rbox(118, DECK - 70, LEN - 30, 10).translate(0, (DECK + 70) / 2, 0));
+    const BW = 118; // block width across the bank
+    const BL = LEN - 30;
+    const T = 16; // deck and wall thickness
+    const y0 = 70; // the block's foot, where it meets the crankcase skirts
+    {
+      const sh = new THREE.Shape();
+      const hw = BW / 2 - 2;
+      const hl = BL / 2 - 2;
+      const r = 8;
+      sh.moveTo(-hw + r, -hl);
+      sh.lineTo(hw - r, -hl);
+      sh.quadraticCurveTo(hw, -hl, hw, -hl + r);
+      sh.lineTo(hw, hl - r);
+      sh.quadraticCurveTo(hw, hl, hw - r, hl);
+      sh.lineTo(-hw + r, hl);
+      sh.quadraticCurveTo(-hw, hl, -hw, hl - r);
+      sh.lineTo(-hw, -hl + r);
+      sh.quadraticCurveTo(-hw, -hl, -hw + r, -hl);
+      for (let k = 0; k < 6; k++) {
+        const h = new THREE.Path();
+        h.absarc(0, -throwZ(k), E.bore / 2 + 0.5, 0, Math.PI * 2, true);
+        sh.holes.push(h);
+      }
+      const g = new THREE.ExtrudeGeometry(sh, {depth: T - 4, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 2, curveSegments: 40});
+      g.rotateX(-Math.PI / 2); // shape (x, -z) extruded up y
+      g.translate(0, DECK - T + 2, 0);
+      shell(blk, g).castShadow = false; // no shadow down the bores: the crowns must read from above
+    }
+    const wallH = DECK - T - y0 + 1;
+    const wallY = y0 + wallH / 2;
+    for (const x of [-(BW / 2 - T / 2), BW / 2 - T / 2]) shell(blk, rbox(T, wallH, BL, 5).translate(x, wallY, 0)).castShadow = false;
+    for (const z of [-(BL / 2 - T / 2), BL / 2 - T / 2]) shell(blk, rbox(BW, wallH, T, 5).translate(0, wallY, z)).castShadow = false;
+    for (let k = 0; k < 6; k++) {
+      const geo = new THREE.CylinderGeometry(E.bore / 2 + 0.5, E.bore / 2 + 0.5, wallH + 2, 56, 1, true).translate(0, wallY, throwZ(k));
+      add(blk, geo, M.shell, false);
+      add(blk, geo, M.liner, false); // the honed bore, lit a little from within so a piston deep in it still reads
+    }
     // the water rail along the outboard flank and the bosses of the head studs
     add(blk, rbox(16, 26, LEN - 80, 6).translate(s * 63, DECK - 50, 0), M.shell);
     // a steel ring round every bore on the deck: they show when the head lifts off
@@ -237,9 +264,6 @@ export function buildEngine() {
       const ring = add(blk, new THREE.TorusGeometry(E.bore / 2 + 2, 2.4, 10, 48), M.steel);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(0, DECK + 0.5, throwZ(k));
-      const bore = add(blk, new THREE.CircleGeometry(E.bore / 2, 48), M.black, false);
-      bore.rotation.x = -Math.PI / 2;
-      bore.position.set(0, DECK + 0.3, throwZ(k));
     }
     for (let k = 0; k < 7; k++) for (const x of [-56, 56]) add(blk, new THREE.CylinderGeometry(6, 6, 24, 16), M.shell).position.set(x, DECK - 10, (3 - k) * E.pitch);
 
@@ -408,7 +432,7 @@ export function buildEngine() {
       const h = Math.max(0, DECK - s - 22) + 10;
       c.glow.scale.y = h * c.glow.scale.x; // a scene collapses the glow with setScalar(~0); keep it collapsed
       c.glow.position.y = 22 + h / 2;
-      glowMat[i].opacity = charge(psi(i, th), glowMat[i].color);
+      glowMat[i].opacity = charge(psi(i, th), glowMat[i].color) * c.gain; // gain: a scene fading a cylinder out
       c.glow.visible = cutZ < 5e3; // only in the section: with the heads off it would poke out of the bores
     });
     // explode: every assembly moves out along its own axis

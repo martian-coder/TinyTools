@@ -5,9 +5,11 @@
 // timeline.json drives the picture and twelve_sound.py. A pure function of t.
 import {runSim} from 'teardown-kit/runtime.js';
 import * as THREE from 'three';
-import {BANK, CYL, DECK, E, ORDER, blurSamples, shownDps} from '../teardown-v12/kin.js';
+import {BANK, CYL, DECK, E, ORDER, blurSamples} from '../teardown-v12/kin.js';
+import {makeFader} from '../teardown-v12/fade.js';
+import {SPLIT, camAt as mainCamAt, cutAt as mainCutAt} from '../teardown-v12-short/timing.js';
 import {createStage} from '../teardown-v12/stage.js';
-import TL from './timeline.json';
+import {TL, rateAt, rpmAt, slowAt, thetaAt} from './timing.js';
 
 const W = 720;
 const H = 1280;
@@ -21,42 +23,6 @@ const smoother = (x) => {
 };
 const expoOut = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp01(x)));
 const mix = (a, b, k) => a + (b - a) * k;
-
-const rpmAt = (t) => {
-  const K = TL.rpm;
-  if (t <= K[0][0]) return K[0][1];
-  for (let i = 0; i < K.length - 1; i++) {
-    const [t0, r0] = K[i];
-    const [t1, r1] = K[i + 1];
-    if (t <= t1) return mix(r0, r1, smoother((t - t0) / (t1 - t0)));
-  }
-  return K[K.length - 1][1];
-};
-// on-screen crank speed: while a caption explains the strokes it turns slowly (at most 420°/s, 70 rpm); elsewhere
-// it follows shownDps(), which keeps getting faster as the real rpm climbs (fastW blends between the two)
-const fastW = (t) => {
-  const K = TL.fastW;
-  if (t <= K[0][0]) return K[0][1];
-  for (let i = 0; i < K.length - 1; i++) if (t <= K[i + 1][0]) return mix(K[i][1], K[i + 1][1], smoother((t - K[i][0]) / (K[i + 1][0] - K[i][0])));
-  return K[K.length - 1][1];
-};
-const rateAt = (t) => {
-  const rpm = rpmAt(t);
-  return mix(Math.min(rpm * 6, 420), shownDps(rpm), fastW(t));
-};
-const slowAt = (t) => Math.max(1, (rpmAt(t) * 6) / Math.max(1e-6, rateAt(t)));
-const DT = 1 / 600;
-const THETA = new Float64Array(Math.ceil((TL.duration + 1) / DT) + 2);
-for (let i = 1; i < THETA.length; i++) {
-  const tm = (i - 0.5) * DT;
-  THETA[i] = THETA[i - 1] + rateAt(tm) * DT;
-}
-const TH0 = 330;
-const thetaAt = (t) => {
-  const x = Math.max(0, t) / DT;
-  const i = Math.min(THETA.length - 2, Math.floor(x));
-  return TH0 + mix(THETA[i], THETA[i + 1], x - i);
-};
 
 // ------------------------------------------------------------ who is firing: cylinder 1 from the start, then ORDER
 // join time of each cylinder (index 0..11); ORDER[0] is cylinder 1
@@ -78,6 +44,7 @@ const KEYS = [
   {t: 15.0, tx: 0, ty: 0.09, tz: 0.02, az: 44, el: 15, d: 1.85, sy: -40, up: [0, 1, 0]},
   {t: 17.2, tx: 0, ty: 0.09, tz: 0.02, az: 40, el: 14, d: 1.8, sy: -40, up: [0, 1, 0]},
   {t: 20.0, tx: 0, ty: 0.085, tz: 0, az: 36, el: 18, d: 2.2, sy: -40, up: [0, 1, 0]},
+  {t: 22.0, tx: 0, ty: 0.085, tz: 0, az: 34, el: 18, d: 2.2, sy: -40, up: [0, 1, 0]},
 ];
 const lerpKey = (a, b, k) => {
   const o = {};
@@ -96,8 +63,16 @@ const camAt = (t) => {
   const sh = clamp01((rpmAt(t) - 9000) / 4000) * 0.3;
   o.az = (o.az + sh * (Math.sin(t * 61.3) * 0.6 + Math.sin(t * 37.1) * 0.4)) * D2R;
   o.el = (o.el + sh * (Math.sin(t * 53.7) * 0.6 + Math.sin(t * 29.3) * 0.4)) * D2R;
+  // the rebuild: fly to the main film's camera at the split, where the main film takes over
+  const k = smoother((t - TL.rebuild[0]) / (TL.rebuild[1] - TL.rebuild[0]));
+  if (k > 0) {
+    for (const key of ['tx', 'ty', 'tz', 'az', 'el', 'd', 'sy']) o[key] = mix(o[key], MAIN[key], k);
+    o.up = [0, 1, 2].map((j) => mix(o.up[j], MAIN.up[j], k));
+  }
   return o;
 };
+const MAIN = mainCamAt(SPLIT);
+const CUT = mainCutAt(SPLIT);
 
 // ------------------------------------------------------------ overlay (the spin-up's style)
 const CSS = `
@@ -108,8 +83,8 @@ const CSS = `
 .tv .cap .k{font:600 24px 'JetBrains Mono',monospace;letter-spacing:.16em;color:#e3172c}
 .tv .cap .m{font-weight:800;font-size:58px;line-height:1.04;letter-spacing:-.015em;margin-top:10px}
 .tv .cap .m.sm{font-size:48px}
-.tv .slow{position:absolute;left:48px;top:830px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
-.tv .pan{position:absolute;left:48px;right:96px;top:880px;text-align:left}
+.tv .slow{position:absolute;left:48px;top:852px;font:700 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#e3172c}
+.tv .pan{position:absolute;left:48px;right:96px;top:898px;text-align:left}
 .tv .big{font:800 84px Inter,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
 .tv .lab{font:600 23px 'JetBrains Mono',monospace;letter-spacing:.14em;color:rgba(21,21,21,.6)}
 .tv .meter{height:7px;background:rgba(21,21,21,.12);margin:10px 0 16px;width:100%}
@@ -132,7 +107,7 @@ function createOverlay(app) {
   addEventListener('resize', fit);
   fit();
   const q = (s) => ov.querySelector(s);
-  return {band: q('.band'), cap: q('.cap'), k: q('.cap .k'), m: q('.cap .m'), slow: q('.slow'), b: q('[data-k=b]'), meter: q('.meter div'), n: q('[data-k=n]'), r: q('[data-k=r]')};
+  return {band: q('.band'), cap: q('.cap'), k: q('.cap .k'), m: q('.cap .m'), slow: q('.slow'), pan: q('.pan'), b: q('[data-k=b]'), meter: q('.meter div'), n: q('[data-k=n]'), r: q('[data-k=r]')};
 }
 // captions: 0.3 s smoother fade in (or none, for the one carried over the cut), 0.22 s out; a 28 px expo-out rise
 const showAt = (t, a, b, noIn = false) => {
@@ -149,10 +124,11 @@ export function makeTwelve() {
     resize();
     const eng = st.eng;
     // the bottom end only: pistons, rods, the whole crank; block, heads, covers, intake, exhaust, sump, front hidden
-    for (const b of Object.values(eng.banks)) for (const o of [b.blk, b.head, b.cover, b.intake, b.exhaust]) o.visible = false;
-    for (const o of Object.values(eng.parts)) o.visible = false;
+    const bankParts = Object.values(eng.banks).flatMap((b) => [b.blk, b.head, b.cover, b.intake, b.exhaust]);
+    const fadeShell = makeFader([...bankParts, ...Object.values(eng.parts)]);
+    let shade = null;
     st.scene.traverse((o) => {
-      if (o.material && o.material.isShadowMaterial) o.position.y = -100; // the stage re-shows it every frame; move it away
+      if (o.material && o.material.isShadowMaterial) shade = o;
     });
     // every cylinder gets its own materials so it can be ghosted until it joins; plus a glass bore, rings and a cap
     const glassBase = 0.18;
@@ -188,7 +164,7 @@ export function makeTwelve() {
         parts.push(ring);
       }
       mats.push(inkM);
-      return {c, mats, glass, all: [...parts, liner, ...solids]};
+      return {c, mats, glass, ink: inkM, rings: parts, liner, all: [...parts, liner, ...solids]};
     });
     // ghost a cylinder: its solid parts fade to 12% (transparent only while fading, so it sorts as solid when on)
     const setActive = (k, a, gh) => {
@@ -235,6 +211,21 @@ export function makeTwelve() {
         st.camera.up.copy(upV.set(cam.up[0], cam.up[1], cam.up[2]).normalize());
         const gh = ghostAt(t);
         cyl.forEach((k, i) => setActive(k, activeAt(i, t), gh));
+        // the rebuild into the main film: the glass bores go, the engine comes back round the running bottom end
+        const kb = smoother((t - TL.rebuild[0]) / (TL.rebuild[1] - TL.rebuild[0]));
+        const kShell = smoother((t - TL.rebuild[0] - 0.3) / (TL.rebuild[1] - TL.rebuild[0] - 0.3));
+        if (kb > 0)
+          for (const k of cyl) {
+            k.glass.opacity *= 1 - kb;
+            k.liner.visible = kb < 0.99;
+            k.ink.transparent = true;
+            k.ink.opacity = 1 - kb;
+            for (const r of k.rings) r.visible = kb < 0.99;
+          }
+        fadeShell(kShell);
+        if (shade) shade.material.opacity = 0.3 * kShell;
+        const back = (1 - smoother((t - TL.rebuild[0]) / (TL.rebuild[1] - TL.rebuild[0] - 0.15))) * 0.9;
+        const ex = {head: back, cover: back, intake: back, exhaust: back, sump: back, front: back};
         const cf = smoother((t - 0.5) / 1.3);
         for (const o of crankFade) {
           const tr = cf < 0.995;
@@ -254,7 +245,10 @@ export function makeTwelve() {
         domeMat.transparent = domeMat.opacity < 0.995;
         dome1.visible = domeMat.opacity > 0.004;
         // cut plane 4 m away: nothing clipped, but the engine counts it as the section and lets the firing glow
-        st.blur(blurSamples(rateAt(t)), (f) => st.frame(thetaAt(t - f * 0.5 / 30), 0, 4000, cam));
+        st.blur(blurSamples(rateAt(t)), (f) => st.frame(thetaAt(t - (f * 0.5) / 30), ex, CUT, cam));
+        const panOp = 1 - smoother((t - TL.rebuild[0]) / 0.5);
+        ui.pan.style.opacity = panOp;
+        ui.slow.style.opacity = panOp;
         // caption
         const c = TL.captions.find(([a, b]) => t >= a && t <= b);
         if (c) {
