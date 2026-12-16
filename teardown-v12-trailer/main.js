@@ -114,6 +114,10 @@ export function makeTrailer() {
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     const rim = new THREE.SpotLight('#ff3022', 0, 0, 0.6, 0.8, 2);
+    // a soft white beauty light that rides with the camera, up and to one side: it lifts the satin-black parts out of
+    // the dark without flattening the red rim (the trailer's dull shots were lit by the key and rim alone)
+    const fill = new THREE.SpotLight('#f2f4ff', 0, 0, 0.5, 1.0, 2);
+    st.scene.add(fill, fill.target);
     st.scene.add(key, key.target, rim, rim.target);
     const css = document.createElement('style');
     css.textContent = CSS;
@@ -157,8 +161,9 @@ export function makeTrailer() {
         ui.card.style.opacity = 0;
         ui.ttl.style.opacity = s.title ? smoother(lin(u, 0.25, 0.55)) : 0;
         ui.ttl.style.transform = s.title ? `scale(${1.04 - 0.04 * smoother(u)})` : '';
-        st.lights(s.amb);
+        st.lights(s.title ? s.amb : Math.max(s.amb, 0.15));
         st.scene.backgroundIntensity = 0.012;
+        if (!s.title) st.scene.environmentIntensity = Math.max(st.scene.environmentIntensity, 0.2);
         if (s.refl) st.scene.environmentIntensity = 0.35; // the car's black paint needs something to reflect
         car.root.visible = s.kind === 'car';
         car.root.traverse((o) => {
@@ -172,6 +177,8 @@ export function makeTrailer() {
         }
         setL(key, s.key(u));
         setL(rim, s.rim(u));
+        key.intensity *= 1.6;
+        rim.intensity *= 1.35;
         const rpm = s.rpm || 0;
         // the crank: free-running at the shot's rpm (shown rate), or posed by the shot
         const dps = rpm > 0 ? shownDps(rpm) : 0;
@@ -187,6 +194,14 @@ export function makeTrailer() {
           sy: 0,
           up: [0, 1, 0],
         };
+        {
+          const fa = cam.az + 38 * D2R;
+          const fe = Math.min(cam.el + 26 * D2R, 80 * D2R);
+          const fd = cam0.d * 1.05;
+          fill.position.set(cam0.tx + fd * Math.cos(fe) * Math.sin(fa), cam0.ty + fd * Math.sin(fe), cam0.tz + fd * Math.cos(fe) * Math.cos(fa));
+          fill.target.position.set(cam0.tx, cam0.ty, cam0.tz);
+          fill.intensity = s.title || s.nofill ? 0 : (s.kind === 'car' ? 4.5 : 6) * fd * fd;
+        }
         // the rim breathes with the firing at revs
         if (rpm > 5000) rim.intensity *= 0.85 + 0.15 * Math.sin(t * 47);
         if (s.blur) {
