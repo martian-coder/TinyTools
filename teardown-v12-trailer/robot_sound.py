@@ -168,30 +168,42 @@ t25 = np.arange(int(25 * SR)) / SR
 drone = np.sin(2 * np.pi * 36.7 * t25) * 0.5 + np.sin(2 * np.pi * 55.0 * t25 + 1) * 0.3 + lp(rng.standard_normal(len(t25)), 180) * 0.7
 drone *= np.clip(t25 / 2, 0, 1) * (0.55 + 0.45 * np.clip((t25 - 10) / 13, 0, 1)) * (1 - 0.65 * np.clip((t25 - 22) / 0.3, 0, 1))
 put(st(drone), 0, 0.12)
-for at, g in ((0.15, 0.6), (8.2, 0.85), (14.6, 0.9), (20.6, 1.0)):  # the title cards
+for at, g in ((1.0, 0.6), (8.0, 0.85), (14.0, 0.9), (21.8, 1.0)):  # the title cards
     put(reverb(braam(g), 3, 0.3), at, 0.3)
 
-# 3.2: the car in the dark. A relay clunks the light on; the machine wakes, servos stretching
-put(reverb(clank(0.8, 0.7, 0.5, 0, 1), 2.5, 0.35), 3.2, 0.5)
-put(thud(1.0, 45), 3.2, 0.5)
-for k, (at, a, b, p) in enumerate(((4.0, 180, 420, -0.4), (5.3, 220, 520, 0.4), (6.6, 160, 380, -0.2))):
+# 0.0 cold open: the nose in the dark, the light bar strobing: an electric buzz, a servo waking, a clank
+n = int(1.0 * SR)
+tt = np.arange(n) / SR
+buzz = np.sign(np.sin(2 * np.pi * 100 * tt)) * (0.55 + 0.45 * np.sign(np.sin(tt / 1.0 * 40 * 2 * np.pi / (2 * np.pi))))
+put(st(lp(buzz, 1800) * np.clip(tt / 0.05, 0, 1) * np.clip((1.0 - tt) / 0.1, 0, 1) * 0.25), 0.0)
+put(reverb(servo(140, 520, 0.8, 0.35), 2, 0.3), 0.1)
+lock(0.85, 0.4, seed=2)
+
+# 3.0: the car in the dark. A relay clunks the light on; the machine wakes, servos stretching
+put(reverb(clank(0.8, 0.7, 0.5, 0, 1), 2.5, 0.35), 3.0, 0.5)
+put(thud(1.0, 45), 3.0, 0.5)
+for k, (at, a, b, p) in enumerate(((3.8, 180, 420, -0.4), (5.1, 220, 520, 0.4), (6.4, 160, 380, -0.2))):
     put(reverb(servo(a, b, 1.1, 0.3, pan=p), 2, 0.3), at)
     put(ratchet(5, 12, 0.18, p, k), at + 0.9)
-# 10.0: the trumpets: gears turning, a sweep across the row
-put(reverb(gears(4.0, 30, 0.25, -0.3), 2, 0.3), 10.3)
-put(reverb(servo(260, 700, 2.0, 0.25, pan=0.5), 2, 0.3), 11.6)
-for k, at in enumerate((11.0, 12.1, 13.3)):
+# 9.3: the trumpets: gears turning, a sweep across the row
+put(reverb(gears(4.4, 30, 0.25, -0.3), 2, 0.3), 9.5)
+put(reverb(servo(260, 700, 2.0, 0.25, pan=0.5), 2, 0.3), 10.9)
+for k, at in enumerate((10.3, 11.4, 12.6)):
     put(clank(0.25, 1.4, 0.2, (-1) ** k * 0.5, 10 + k), at)
-# 16.2: the frozen split: parts unlocking one after another, then hanging in the air
-for k, at in enumerate((16.35, 16.6, 16.8, 17.1, 17.3, 17.65)):
-    lock(at, 0.55, pan=(-1) ** k * 0.6, seed=20 + k)
-put(reverb(servo(120, 60, 3.0, 0.3), 3, 0.5), 17.6)  # time slowing
-# 20.6 riser; 22.2 one cylinder: a heartbeat and one deep pneumatic slam in slow motion
-put(riser(4.0), 20.6, 0.14)
-for b in range(3):
+# 15.3: bullet time: parts unlocking one after another, then time slowing as the camera orbits
+for k, at in enumerate((15.45, 15.7, 15.9, 16.2, 16.4, 16.75)):
+    lock(at, 0.3, pan=(-1) ** k * 0.6, seed=20 + k)
+put(reverb(servo(120, 60, 3.0, 0.3), 3, 0.5), 16.7)
+put(reverb(riser(2.6), 2, 0.3)[::-1], 17.2, 0.12)  # a reversed swell into the top-down
+# 19.8: the top-down: a great plate ringing
+put(reverb(clank(0.7, 0.42, 1.4, 0, 31), 4, 0.5), 19.8, 0.22)
+put(thud(1.2, 40, 0.5), 19.8, 0.28)
+# 21.8 riser; 23.0 one cylinder: a heartbeat and one deep pneumatic slam in slow motion
+put(riser(2.8), 21.8, 0.14)
+for b in range(2):
     for dt, v in ((0, 1.0), (0.24, 0.6)):
-        put(thud(0.55 * v, 46, 0.12), 22.25 + b * 0.77 + dt)
-put(reverb(add(thud(1.4, 38, 0.8), clank(0.5, 0.5, 0.9, 0, 3)), 3.5, 0.45), 23.45, 0.32)
+        put(thud(0.55 * v, 46, 0.12), 23.05 + b * 0.72 + dt)
+put(reverb(add(thud(1.4, 38, 0.8), clank(0.5, 0.5, 0.9, 0, 3)), 3.5, 0.45), 24.05, 0.18)
 
 # ---------------------------------------------------------------- the drop (25-38 s): transformation on every cut
 CUTS = [25.0, 26.3, 27.4, 28.6, 29.6, 31.0, 32.4, 33.6, 35.0, 36.3]

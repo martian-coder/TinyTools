@@ -12,7 +12,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUT, SND, FINAL = sys.argv[1:4]
-PIECES = [f"v4-tr{a:02d}.mp4" for a in (0, 5, 10, 15, 20, 25, 29, 33, 37, 41, 45, 50)]
+TAG = os.environ.get("TAG", "tr")  # tr: the first cut, t2: the v2 cut
+PIECES = [f"v4-{TAG}{a:02d}.mp4" for a in (0, 5, 10, 15, 20, 25, 29, 33, 37, 41, 45, 50)]
 
 # the soundtrack: two-pass loudnorm, linear, so the drop keeps its full jump
 norm = os.path.join(OUT, "trailer-audio.wav")
