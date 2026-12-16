@@ -769,7 +769,7 @@ put(fx, snap(0.5), 23.0)
 put(fx, riser(2.4, 0.35, 300, 2600), 22.2)
 recording("12_Ferrari312-68_launch_1.2-6.2.wav", 24.2, 2.3, pre=2.3, post=0.4, g=0.45, fade_in=0.6, fade_out=0.05)
 line("c05", 21.95, "modern", 0.7, 0.2)
-line("c06", 23.75, "modern", 0.75, -0.15, cut=0.82)  # cut off by the silence: a cliffhanger
+line("c06", 23.75, "modern", 0.6, -0.15, cut=0.82)  # cut off by the silence: a cliffhanger
 # 24.6-25.0: silence (the master's gate)
 
 # --- 25.0 THE DROP: the full groove; snaps and whooshes on every cut; the commentary remix rides the cuts
@@ -781,7 +781,7 @@ while 38.0 + bar * 4 * T < 44.6:
     put(music, strings([x + 12 for x in CH[bar % 4][1]], 4 * T + 0.4, 0.33, att=0.1, rel=0.4, bright=3000), 38.0 + bar * 4 * T)
     bar += 1
 for i, c in enumerate(CUTS):
-    put(fx, snap(0.6), c)
+    put(fx, snap(0.85), c)
     put(fx, whoosh(0.45, 0.26, 0.85, -0.5 if i % 2 else 0.5, 0.5 if i % 2 else -0.5, 2800), c - 0.38)
 # the engine under the piston shots (subtle), ducked out on the two car shots, which get real pass-bys instead
 recording("12_Superleague_lowrev_bed_2.0-20.0.wav", 27.3, 3.0, pre=2.3, post=2.3, g=0.22, fade_in=0.4, fade_out=0.3, hi=4500)
@@ -821,8 +821,8 @@ put(fx, snap(0.6), 50.0)
 groove(50.0, 54.0, cut=lambda k: 700 - 400 * k, claps=True, stabs=True, stab_cut=lambda k: 2400 - 1400 * k, g=0.55)
 for nm, s16 in HOOK[:5]:
     put(music, echo(pluck(m(nm), 0.4, 0.3, 3000, 0, "sq"), 3 * S, 0.35, 4), 50.0 + s16 * S)
-line("c18", 51.0, "modern", 0.5, 0.0, verb=0.35)
-put(fx, snap(0.8), 52.6)
+line("c18", 51.0, "modern", 0.75, 0.0, verb=0.35)
+put(fx, snap(0.35), 52.6)
 put(music, strings([m("D3"), m("A3"), m("F4")], 2.4, 0.4, att=0.05, rel=1.8, bright=1500), 52.6)
 
 # ---------------------------------------------------------------- mix and master
@@ -832,6 +832,7 @@ car = hall(car, 1.2, 0.14, 4000, seed=11)
 drums = hall(drums, 1.0, 0.12, 3000, seed=13)
 comm = hall(comm, 1.1, 0.16, 3500, seed=17)
 rec = hall(rec, 1.4, 0.12, 4000, seed=19)
+rec = lp(rec, 5200)  # tame the engines' 5-8 kHz edge
 mix = music * 1.0 + fx * 0.9 + car * 0.8 + drums * 0.85 + comm * 1.0 + rec * 1.0
 mix = mix[:N]
 
@@ -858,11 +859,14 @@ sm = np.interp(np.arange(len(gr)), np.arange(len(cs)) * blk + blk / 2, cs)
 sm = lp(sm, 20)
 mix *= sm[:, None]
 # the arc of the trailer, as a fader: intimate at the start, opening at the drop, biggest at the title
-KEYS = [(0, -3.0), (14.0, -2.5), (21.8, -1.5), (24.5, 0.0), (25.0, 0.5), (37.9, 0.5), (38.0, 1.0), (44.9, 1.5),
-        (45.0, 2.0), (49.5, 0.5), (50.0, -2.0), (55.0, -3.0)]
+KEYS = [(0, -3.0), (14.0, -2.5), (21.8, -1.5), (24.5, 0.0), (25.0, -1.0), (37.9, -1.0), (38.0, -0.5), (44.0, 0.0),
+        (44.3, -2.0), (44.95, -2.5), (45.0, 4.0), (49.5, 1.5), (50.0, -2.0), (55.0, -3.0)]
 fad = 10 ** (np.interp(tt, [k[0] for k in KEYS], [k[1] for k in KEYS]) / 20)
 mix *= fad[:, None]
 mix = lp(mix, 13000, hp=28)
+mid, side = (mix[:, 0] + mix[:, 1]) / 2, (mix[:, 0] - mix[:, 1]) / 2
+side = (side - lp(side, 150)) * 0.8  # everything under 150 Hz in mono, for phone speakers
+mix = np.stack([mid + side, mid - side], 1)
 mix /= np.abs(mix).max() / 0.6
 mix = np.tanh(mix * 1.3) / np.tanh(1.3) * 0.89
 # fade the very end
