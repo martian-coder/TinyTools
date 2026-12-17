@@ -1,12 +1,12 @@
-"""The teaser's soundtrack, take 5: the robot groove, with real F1 sound and a commentary remix.
+"""The teaser's soundtrack, take 5: the robot groove, with our own F1 engine sound and a commentary remix.
 
 Music: an original, feel-good 116 bpm groove (funky synth bass, hand claps, syncopated chord stabs, a hook on the hero
-shot), with snaps and whooshes locked to every cut. F1: real Goodwood Festival of Speed recordings (CC BY-SA 3.0,
-Wikimedia Commons user Edvvc; see CREDITS.md), kept subtle: pass-bys on the car shots, a launch into the drop, a low V12
-bed under the piston shots, the bullet-time pass slowed to half speed. Commentary: original lines spoken by synthetic
+shot), with snaps and whooshes locked to every cut. F1 sound: our own V12, synthesised from its firing pulses
+(no recordings), kept subtle: Doppler pass-bys on the car shots, a grid start, a launch into the drop, a low V12 bed
+under the piston shots, a slow-motion pass in bullet time. Commentary: original lines spoken by synthetic
 voices (commentary.py), finished in era styles (tape, 90s broadcast, modern) and chopped like a remix, low in the mix.
 
-usage: python3 groove_score.py out.wav      (env REC=<f1 clips dir>, COMM=<commentary wav dir>)
+usage: python3 groove_score.py out.wav      (env COMM=<commentary wav dir>)
 """
 
 import sys
@@ -587,12 +587,10 @@ def riser(dur, g=1.0, f0=200, f1=2400):
 
 
 # ================================================================ take 5: the robot groove, with real F1 sound and a
-# commentary remix. Music: a feel-good 116 bpm groove (original). F1: real Goodwood recordings (CC BY-SA 3.0, by
-# Edvvc, Wikimedia Commons; see CREDITS.md), kept subtle. Commentary: original lines, synthetic voices (commentary.py),
+# commentary remix. Music: a feel-good 116 bpm groove (original). F1: our own synthesised V12, kept subtle. Commentary: original lines, synthetic voices (commentary.py),
 # each finished in an 'era' (tape / 90s broadcast / modern) and chopped like a remix, low under the music.
 import os
 
-REC = os.environ.get("REC", os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio", "f1"))
 COMM = os.environ.get("COMM", os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio", "commentary"))
 comm = np.zeros((N + PAD, 2))
 rec = np.zeros((N + PAD, 2))
@@ -616,21 +614,89 @@ def speed(x, r):
     return np.stack([np.interp(t, np.arange(len(x)), x[:, c]) for c in range(2)], 1)
 
 
-def recording(name, peak_at, peak_off, pre=1.2, post=1.5, g=1.0, r=1.0, fade_in=0.4, fade_out=0.6, hi=9000):
-    """place a real recording so its loudest moment (peak_off seconds into the clip, before any speed change)
-    lands on peak_at; keep pre seconds before and post after, with fades"""
-    x = load(os.path.join(REC, name))
-    if r != 1.0:
-        x = speed(x, r)
-        peak_off /= r
-    a = max(0, int((peak_off - pre) * SR))
-    b = min(len(x), int((peak_off + post) * SR))
-    x = x[a:b]
-    n = len(x)
+# ---------------------------------------------------------------- our own V12 (no recordings): a firing-pulse engine
+def engine(rpm, thr=1.0, seed=0):
+    """a V12 built from its combustion: 6 firing pulses per crank revolution (one every 60 deg), each cylinder a
+    little different (which gives the half-order rasp of a real engine), combustion noise riding each pulse, then
+    the exhaust: resonances at ~320 Hz, ~1.05 kHz and ~2.4 kHz, a soft top, a warm saturator. rpm: per-sample array.
+    thr (0..1): throttle, sharper pulses and more rasp when open. Returns mono, about -12 dB RMS."""
+    r = np.random.default_rng(seed)
+    n = len(rpm)
+    thr = np.broadcast_to(np.asarray(thr, float), (n,))
+    fire = np.cumsum(rpm / 60.0) / SR * 6.0
+    idx = np.floor(fire).astype(np.int64)
+    f = fire - idx
+    amp = 1 + 0.16 * r.standard_normal(12)
+    k = 8 + 8 * thr
+    pulse = amp[idx % 12] * np.exp(-f * k) * (1 - np.exp(-f * 90))
+    nz = lp(r.standard_normal(n), 6500, hp=700)
+    x = pulse + nz * pulse * (0.12 + 0.22 * thr)
+    x -= lp(x, 25)
+    X = np.fft.rfft(x)
+    fr = np.fft.rfftfreq(n, 1 / SR)
+    gk = 0.35 + sum(a * np.exp(-0.5 * ((fr - fc) / bw) ** 2) for fc, a, bw in ((320, 2.2, 130), (1050, 1.5, 280), (2400, 0.7, 550)))
+    gk = gk / np.sqrt(1 + (fr / 5200) ** 4) / np.sqrt(1 + (55 / np.maximum(fr, 1)) ** 4)
+    x = np.fft.irfft(X * gk, n=n)
+    x /= np.sqrt(np.mean(x**2)) + 1e-9
+    x = np.tanh(x * 0.8) / 0.8
+    return x * 0.25
+
+
+def eng_pass(dur, rpm0, rpm1, d=6.0, v=75.0, left_to_right=True, shift=None, peak=0.5, seed=1, bright=1.0):
+    """a car passing the camera: Doppler, 1/r level, air absorption, a pan sweep; peak = closest point (0..1 of dur)"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR - dur * peak
+    x_ = v * t
+    r = np.sqrt(d * d + x_ * x_)
+    vr = v * x_ / r
+    dop = 343.0 / (343.0 + vr)
+    k = np.arange(n) / n
+    rpm = rpm0 + (rpm1 - rpm0) * k
+    if shift is not None:
+        s = np.clip((k - shift) / 0.03, 0, 1)
+        rpm = rpm - 1600 * s * np.exp(-np.maximum(k - shift, 0) / 0.16)
+    near = d / r
+    y = engine(rpm * dop, 0.6 + 0.4 * near, seed)
+    dark = lp(y, 900)
+    y = dark + (y - dark) * near ** (1.4 / bright)
+    y *= near**1.1
+    pan = np.clip(x_ / (np.abs(x_) + d), -1, 1) * (1 if left_to_right else -1)
+    return np.stack([y * np.sqrt((1 - pan) / 2) * 1.41, y * np.sqrt((1 + pan) / 2) * 1.41], 1)
+
+
+def eng_bed(dur, rpm=3200, wobble=180, seed=2, hi=4500):
+    """an engine running steadily nearby (the piston shots): a low, slightly wandering rpm, part throttle"""
+    n = int(dur * SR)
     t = np.arange(n) / SR
-    e = np.minimum(1, t / fade_in) * np.minimum(1, (n / SR - t) / fade_out)
-    x = lp(x, hi, hp=45) * e[:, None]
-    put(rec, x, peak_at - (peak_off - a / SR), g)
+    rr = rpm + wobble * lp(np.random.default_rng(seed).standard_normal(n), 1.2) * 8 + 0.0 * t
+    y = lp(engine(rr, 0.35, seed), hi)
+    return st(y)
+
+
+def eng_rev(rpm_curve, thr=1.0, seed=3, hi=5200):
+    return st(lp(engine(rpm_curve, thr, seed), hi))
+
+
+def grid_start(dur=2.6, seed=4):
+    """a grid launching in the distance: four engines blipping at idle, then all away, echoing off the stands"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    o = np.zeros((n, 2))
+    for c in range(4):
+        go = 0.55 + 0.05 * c
+        blip = 900 * np.exp(-((t - 0.2 - 0.07 * c) / 0.08) ** 2)
+        rpm = np.where(t < go, 4200 + blip, 4200 + 7600 * (1 - np.exp(-(t - go) / 0.45)))
+        y = lp(engine(rpm, np.where(t < go, 0.3, 1.0), seed + c), 1800)
+        o += st(y * (0.8 - 0.12 * c), [-0.5, 0.4, -0.15, 0.6][c])
+    o *= (np.minimum(1, t / 0.1) * np.minimum(1, (dur - t) / 0.7))[:, None]
+    return hall(np.vstack([o, np.zeros((int(2.0 * SR), 2))]), 2.6, 0.5, 2500, seed=21)
+
+
+def place(x, at, g, fade_in=0.15, fade_out=0.3):
+    n = len(x)
+    tt_ = np.arange(n) / SR
+    e = np.minimum(1, tt_ / fade_in) * np.minimum(1, (n / SR - tt_) / fade_out)
+    put(rec, x * e[:, None], at, g)
 
 
 def era(x, kind, seed=0):
@@ -710,8 +776,28 @@ def groove(at, end, cut=1300, kick_on=True, claps=True, hats=True, stabs=True, g
 
 CUTS = [26.3, 27.4, 28.6, 29.6, 31.0, 32.4, 33.6, 35.0, 36.3]
 
+# ---- our own engines, replacing the recordings (gains calibrated to the approved v5 balance)
+G_ = {'grid': 0.027, 'pass1': 1.6, 'bed1': 0.34, 'slow': 1.75, 'launch': 0.65, 'bedm': 0.255, 'pass2': 0.88, 'pass3': 2.0, 'hero': 0.22, 'scream': 1.3}
+def gg(k, d=1.0): return G_.get(k, d)
+place(grid_start(2.6), -0.1, gg("grid"), 0.05, 0.6)
+place(eng_pass(3.2, 8000, 10200, d=6.0, v=68, left_to_right=True, shift=0.62, peak=0.5, seed=11), 5.15 - 1.6, gg("pass1"))
+place(eng_bed(4.6, 3200, seed=12), 9.3, gg("bed1"), 0.8, 0.8)
+place(eng_pass(4.1, 3200, 3900, d=9.0, v=30, left_to_right=False, peak=0.88, seed=13, bright=0.6), 19.45 - 3.6, gg("slow"), 1.0, 0.25)
+n_ = int(2.75 * SR); tt_ = np.arange(n_) / SR
+rpm_ = 4300 + 8500 * (tt_ / 2.75) ** 1.4
+rpm_ -= 1500 * np.clip((tt_ - 1.55) / 0.05, 0, 1) * np.exp(-np.maximum(tt_ - 1.55, 0) / 0.25)
+place(eng_rev(rpm_, np.clip(0.4 + tt_ / 1.5, 0, 1), seed=14), 21.9, gg("launch"), 0.6, 0.05)
+place(eng_bed(4.6, 3300, seed=15), 25.0, gg("bedm"), 0.4, 0.3)
+place(eng_bed(4.0, 3300, seed=16), 31.0, gg("bedm"), 0.3, 0.3)
+place(eng_bed(1.7, 3300, seed=17), 36.3, gg("bedm"), 0.2, 0.3)
+place(eng_pass(1.9, 9000, 10600, d=5.5, v=80, left_to_right=True, peak=0.42, seed=18), 30.3 - 0.8, gg("pass2"))
+place(eng_pass(1.9, 9400, 11000, d=5.0, v=84, left_to_right=False, peak=0.37, seed=19), 35.65 - 0.7, gg("pass3"))
+n_ = int(6.5 * SR); tt_ = np.arange(n_) / SR
+rpm_ = 6600 + 1300 * np.sin(2 * np.pi * tt_ / 3.2 - 1.0) + 2200 * (tt_ / 6.5) ** 2
+place(eng_rev(rpm_, 0.7, seed=20, hi=5000), 38.0, gg("hero"), 1.0, 0.6)
+place(eng_pass(2.1, 11400, 12800, d=4.0, v=95, left_to_right=True, peak=0.57, seed=21), 44.85 - 1.2, gg("scream"), 0.3, 0.6)
+
 # --- 0-1 cold open: the start line (a real Goodwood start, echoing), the first commentary line on old tape
-recording("8_GoodwoodStartEcho_7.5-12.5.wav", 0.6, 1.0, pre=1.0, post=1.6, g=0.55, fade_in=0.15, fade_out=0.5)
 line("c01", 0.05, "tape", 0.8, -0.2)
 for i in range(4):
     put(fx, tick(0.5, 2600, 0.4 if i % 2 else -0.4), 0.1 + i * T / 2)
@@ -723,7 +809,6 @@ put(fx, riser(1.4, 0.3, 300, 2000), 1.6)
 # --- 3-8 the car reveal: the groove arrives filtered and opens up; a real V12 pass-by (Alfa Romeo 182)
 put(fx, snap(0.9), 3.0)
 groove(3.0, 8.0, cut=lambda k: 350 + 700 * k, claps=False, stabs=True, stab_cut=lambda k: 1200 + 1800 * k, g=0.8)
-recording("12_AlfaRomeo182_buildpass_11.5-17.5.wav", 5.15, 3.2, pre=1.6, post=1.6, g=0.5)
 line("c02", 3.35, "modern", 0.7, 0.25)
 # --- 8.0 ONE ENGINE. -> 9.3 the trumpets: the claps come in
 put(fx, snap(1.0), 8.0)
@@ -733,7 +818,6 @@ put(fx, reverse_swell(0.6, 0.35, m("D3")), 8.7)
 put(fx, snap(0.8), 9.3)
 groove(9.3, 14.0, cut=1100, g=0.9)
 line("c03", 9.55, "90s", 0.7, -0.25)
-recording("12_Superleague_lowrev_bed_2.0-20.0.wav", 11.6, 6.0, pre=2.3, post=2.3, g=0.28, fade_in=0.8, fade_out=0.8, hi=5000)
 # --- 14.0 TWELVE CYLINDERS. -> 15.3 BULLET TIME: the groove tape-stops; a slow heart; the car passes in slow motion
 put(fx, snap(1.0), 14.0)
 put(fx, boom(0.6, 54, 28, 2.0), 14.0)
@@ -744,7 +828,6 @@ put(music, glass_pad([m("D4"), m("E4"), m("A4"), m("D5")], 4.6, 0.5, att=0.8, re
 for at in (15.9, 16.95, 18.0, 19.05):
     put(drums, kick(0.5), at)
     put(drums, kick(0.28), at + 0.28)
-recording("2_Ferrari312B3S_pass_2.5-5.5.wav", 19.45, 2.2, pre=3.6, post=0.5, g=0.22, r=0.5, fade_in=1.0, fade_out=0.25, hi=4000)
 line("c04", 16.2, "tape", 0.65, 0.0, r=0.82)
 put(fx, reverse_swell(0.9, 0.5, m("C3")), 18.9)
 
@@ -767,7 +850,6 @@ while 19.8 + i * S < 24.55:
 put(fx, snap(0.75), 21.8)
 put(fx, snap(0.5), 23.0)
 put(fx, riser(2.4, 0.35, 300, 2600), 22.2)
-recording("12_Ferrari312-68_launch_1.2-6.2.wav", 24.2, 2.3, pre=2.3, post=0.4, g=0.45, fade_in=0.6, fade_out=0.05)
 line("c05", 21.95, "modern", 0.7, 0.2)
 line("c06", 23.75, "modern", 0.6, -0.15, cut=0.82)  # cut off by the silence: a cliffhanger
 # 24.6-25.0: silence (the master's gate)
@@ -784,11 +866,6 @@ for i, c in enumerate(CUTS):
     put(fx, snap(0.85), c)
     put(fx, whoosh(0.45, 0.26, 0.85, -0.5 if i % 2 else 0.5, 0.5 if i % 2 else -0.5, 2800), c - 0.38)
 # the engine under the piston shots (subtle), ducked out on the two car shots, which get real pass-bys instead
-recording("12_Superleague_lowrev_bed_2.0-20.0.wav", 27.3, 3.0, pre=2.3, post=2.3, g=0.22, fade_in=0.4, fade_out=0.3, hi=4500)
-recording("12_Superleague_lowrev_bed_2.0-20.0.wav", 32.8, 9.0, pre=1.8, post=2.2, g=0.22, fade_in=0.3, fade_out=0.3, hi=4500)
-recording("12_Superleague_lowrev_bed_2.0-20.0.wav", 37.15, 14.0, pre=0.85, post=0.85, g=0.22, fade_in=0.2, fade_out=0.3, hi=4500)
-recording("12_AlfaRomeo182_pass_13.0-16.0.wav", 30.3, 1.7, pre=0.8, post=1.1, g=0.45, fade_in=0.15, fade_out=0.4)
-recording("12_Ferrari312B3S_passaway_1.5-7.5.wav", 35.65, 3.2, pre=0.7, post=1.2, g=0.42, fade_in=0.15, fade_out=0.4)
 REMIX = [("c07", 26.35, "90s", 0.25), ("c08", 27.45, "modern", -0.25), ("c09", 28.65, "modern", 0.3),
          ("c10", 29.65, "tape", -0.3), ("c11", 31.05, "90s", 0.25), ("c12", 32.45, "modern", -0.2),
          ("c13", 35.05, "90s", 0.3)]
@@ -803,16 +880,14 @@ for rep in range(3):
     for nm, s16 in HOOK:
         if base + s16 * S < 44.5:
             put(music, echo(pluck(m(nm), 0.6, 0.3, 4000, 0, "sq"), 3 * S, 0.3, 3), base + s16 * S)
-recording("2_AlfaRomeo182_launchbed_1.0-11.0.wav", 41.3, 5.0, pre=3.3, post=3.2, g=0.22, fade_in=1.0, fade_out=0.6, hi=5000)
 line("c15", 39.2, "tape", 0.6, -0.2)
 line("c16", 41.7, "modern", 0.62, 0.2, verb=0.25)
 line("c17", 43.55, "90s", 0.62, 0.0)
 
 # --- 45 the title: the last scream past the camera (the Ferrari 312/68 V12) lands on the biggest snap
-recording("V12_Ferrari312-68_scream_2.0-4.5.wav", 44.85, 1.5, pre=1.2, post=0.9, g=0.45, fade_in=0.3, fade_out=0.6)
 put(fx, reverse_swell(0.9, 0.5, m("D3")), 44.1)
-put(fx, snap(1.2), 45.0)
-put(fx, boom(0.9, 56, 27, 3.0), 45.0)
+put(fx, snap(0.85), 45.0)
+put(fx, boom(0.65, 56, 27, 3.0), 45.0)
 put(music, strings([m("D3"), m("A3"), m("C4"), m("F4"), m("A4"), m("E5")], 5.5, 0.7, att=0.05, rel=3.2, bright=3000), 45.0)
 put(music, echo(pluck(m("D5"), 0.6, 0.6, 3600, 0, "sq"), 3 * S, 0.4, 5), 45.0)
 
@@ -860,7 +935,7 @@ sm = lp(sm, 20)
 mix *= sm[:, None]
 # the arc of the trailer, as a fader: intimate at the start, opening at the drop, biggest at the title
 KEYS = [(0, -3.0), (14.0, -2.5), (21.8, -1.5), (24.5, 0.0), (25.0, -1.0), (37.9, -1.0), (38.0, -0.5), (44.0, 0.0),
-        (44.3, -2.0), (44.95, -2.5), (45.0, 4.0), (49.5, 1.5), (50.0, -2.0), (55.0, -3.0)]
+        (44.3, -2.0), (44.95, -2.5), (45.0, 2.5), (49.5, 1.0), (50.0, -2.0), (55.0, -3.0)]
 fad = 10 ** (np.interp(tt, [k[0] for k in KEYS], [k[1] for k in KEYS]) / 20)
 mix *= fad[:, None]
 mix = lp(mix, 13000, hp=28)
