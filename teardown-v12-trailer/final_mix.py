@@ -225,7 +225,7 @@ def air_rush(dur, peak=0.92, seed=31):
     t = np.arange(n) / SR
     k = t / dur
     nz = np.random.default_rng(seed).standard_normal(n)
-    lo, hi = lp(nz, 700, hp=120), lp(nz, 4200, hp=600)
+    lo, hi = lp(nz, 700, hp=120), lp(nz, 2400, hp=500)
     e = np.where(k < peak, (k / peak) ** 2.6, np.clip((1 - k) / (1 - peak), 0, 1) ** 0.6)
     x = lo * (1 - e) * 0.5 + hi * e
     pan = -0.7 + 1.4 * k
@@ -253,6 +253,7 @@ def put_abs(x, at, db, core=None):
 
 put_abs(air_rush(0.85), 49.2, -17.0, core=(0.55, 0.8))
 zoom = eng_pass(1.25, 11800, 13200, d=3.0, v=115, peak=0.62, seed=23)
+zoom = lp(zoom, 2200)  # round off its 2-8 kHz edge: a whoosh, not a scream
 zoom *= np.minimum(1, (len(zoom) / SR - np.arange(len(zoom)) / SR) / 0.25)[:, None]
 put_abs(zoom, 50.0 - 0.775, -15.5, core=(0.6, 0.85))
 put_abs(impact(), 50.0, -17.0, core=(0.0, 0.4))
