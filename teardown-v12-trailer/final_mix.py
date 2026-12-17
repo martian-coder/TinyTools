@@ -153,6 +153,20 @@ music = np.zeros((N, 2))
 music[: min(N, len(mus))] = mus[:N]
 music *= np.clip((DUR - np.arange(N) / SR) / 0.5, 0, 1)[:, None]
 
+# the cool-down and the zoom into COMING SOON: after the title hit the score sinks (darker and quieter, 46.3-49.2),
+# is drawn almost to nothing while a car screams past (49.2-50.0), then snaps back to full on the card at 50.0
+tm = np.arange(N) / SR
+def ramp(t, a, b):
+    return np.clip((t - a) / (b - a), 0, 1)
+dark = lp(music, 520)
+wdark = ramp(tm, 46.3, 49.2) ** 1.3 * (tm < 50.0)
+gdb = -9.0 * ramp(tm, 46.3, 49.2) ** 1.2 - 13.0 * ramp(tm, 49.2, 49.9) ** 1.5
+gdb = np.where(tm >= 50.0, 0.0, gdb)
+snap_back = ramp(tm, 49.99, 50.0)  # a 10 ms return, under the impact
+wdark = wdark * (1 - snap_back)
+gdb = gdb * (1 - snap_back)
+music = (music * (1 - wdark)[:, None] + dark * wdark[:, None]) * (10 ** (gdb / 20))[:, None]
+
 # ---------------------------------------------------------------- the engine layer, set against the music
 eng = np.zeros((N + 4 * SR, 2))
 LOG = []
@@ -203,6 +217,45 @@ lay(eng_rev(rpm_, 0.7, seed=20), 38.0, -13.0, "hero rev", 1.0, 0.4)
 # 44.9 the title: a last scream past the camera, landing with the music's hit
 lay(eng_pass(1.9, 11400, 12800, d=4.0, v=95, peak=0.6, seed=21), 44.86 - 1.14, -14.0, "title scream", 0.3, 0.5, win=(44.3, 45.2))
 
+
+
+def air_rush(dur, peak=0.92, seed=31):
+    """a rising rush of air that peaks just before the cut, then cuts off: the 'zoom'"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    k = t / dur
+    nz = np.random.default_rng(seed).standard_normal(n)
+    lo, hi = lp(nz, 700, hp=120), lp(nz, 4200, hp=600)
+    e = np.where(k < peak, (k / peak) ** 2.6, np.clip((1 - k) / (1 - peak), 0, 1) ** 0.6)
+    x = lo * (1 - e) * 0.5 + hi * e
+    pan = -0.7 + 1.4 * k
+    x = x * e
+    return np.stack([x * np.sqrt((1 - pan) / 2) * 1.41, x * np.sqrt((1 + pan) / 2) * 1.41], 1)
+
+
+def impact(dur=3.5, seed=33):
+    """a deep, rounded impact for the card: a falling sub, a dark thud, no crack"""
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 30 + 34 * np.exp(-t / 0.22)
+    sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 1.4) * np.minimum(1, t / 0.006)
+    thud = lp(np.random.default_rng(seed).standard_normal(n), 300) * np.exp(-t / 0.16) * np.minimum(1, t / 0.008) * 2.0
+    return st(sub + thud)
+
+
+def put_abs(x, at, db, core=None):
+    a, b = core if core else (0, len(x) / SR)
+    g = 10 ** ((db - rms_db(x[int(a * SR) : int(b * SR)])) / 20)
+    i = int(at * SR)
+    eng[i : i + len(x)] += x * g
+    LOG.append(("zoom part", at, 0.0, db))
+
+
+put_abs(air_rush(0.85), 49.2, -17.0, core=(0.55, 0.8))
+zoom = eng_pass(1.25, 11800, 13200, d=3.0, v=115, peak=0.62, seed=23)
+zoom *= np.minimum(1, (len(zoom) / SR - np.arange(len(zoom)) / SR) / 0.25)[:, None]
+put_abs(zoom, 50.0 - 0.775, -15.5, core=(0.6, 0.85))
+put_abs(impact(), 50.0, -17.0, core=(0.0, 0.4))
 eng = hall(eng[:N], 1.2, 0.14, 3500, seed=9)
 for row in LOG:
     print("  %-14s at %5.2f  music %6.1f dB  engine %6.1f dB" % row)
