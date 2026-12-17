@@ -15,7 +15,8 @@ moment, so it sits under the score and never fights it:
   38-44.6    hero                 the engine revving under the theme
   44.9       title                a last scream past, landing with the music's hit
 
-The last frame is held for 3 s so the score can finish its own fade (58 s in all).
+The COMING SOON card is held at full brightness to 56.2, then fades to black, so the score can finish its own fade
+(58 s in all).
 
 usage: python3 final_mix.py <music.mp3> <picture.mp4> <out.mp4> [scratch dir]
 """
@@ -139,7 +140,7 @@ def crank_start(dur=3.8, seed=7):
     rpm = np.where(t < catch, crank_rpm * sag, rpm)
     run = engine(rpm, np.where(t < catch, 0.05, 0.3 + 0.6 * np.exp(-u / 0.4)), seed + 1)
     run_env = np.clip((t - catch + 0.03) / 0.03, 0, 1)
-    x = whine * 0.08 * starter_env + chug * (t < catch + 0.05) * 0.6 + run * run_env
+    x = whine * 0.18 * starter_env + chug * (t < catch + 0.05) * 1.2 + run * run_env
     x *= np.minimum(1, (dur - t) / 0.8)
     return st(lp(x, 4800))
 
@@ -175,9 +176,9 @@ def lay(x, at, rel_db, name, fade_in=0.15, fade_out=0.3, win=None, cap_db=-20.0)
 
 
 # 3.0-8.0 the car reveal: a pass-by in the quiet intro
-lay(eng_pass(3.2, 8000, 10200, d=6.0, v=68, shift=0.62, peak=0.5, seed=11), 5.15 - 1.6, -3.0, "reveal pass", win=(4.4, 5.9), cap_db=-27)
+lay(eng_pass(3.2, 8000, 10200, d=6.0, v=68, shift=0.62, peak=0.5, seed=11), 5.15 - 1.6, -6.0, "reveal pass", win=(4.4, 5.9), cap_db=-30)
 # 11.2-15.0 the trumpets: the engine cranks, catches, blips, idles (the music has gone quiet after its swell)
-lay(crank_start(3.8), 11.2, -4.0, "crank start", 0.05, 0.8, win=(11.2, 14.0), cap_db=-29)
+lay(crank_start(3.8), 11.2, -4.0, "crank start", 0.05, 0.8, win=(12.5, 14.0), cap_db=-29)
 # 15.3-19.8 bullet time: a slow-motion pass, low and dark
 lay(eng_pass(4.1, 3200, 3900, d=9.0, v=30, left_to_right=False, peak=0.6, seed=13, bright=0.6), 15.3, -7.0, "slow pass", 0.8, 0.6, win=(16.8, 18.6), cap_db=-30)
 # 21.9-24.6 the launch, cut clean at 24.6 where the music hits
@@ -200,7 +201,7 @@ tt_ = np.arange(n_) / SR
 rpm_ = 6600 + 1300 * np.sin(2 * np.pi * tt_ / 3.2 - 1.0) + 2200 * (tt_ / 6.6) ** 2
 lay(eng_rev(rpm_, 0.7, seed=20), 38.0, -13.0, "hero rev", 1.0, 0.4)
 # 44.9 the title: a last scream past the camera, landing with the music's hit
-lay(eng_pass(1.9, 11400, 12800, d=4.0, v=95, peak=0.6, seed=21), 44.93 - 1.14, -11.0, "title scream", 0.3, 0.5, win=(44.3, 45.2))
+lay(eng_pass(1.9, 11400, 12800, d=4.0, v=95, peak=0.6, seed=21), 44.86 - 1.14, -14.0, "title scream", 0.3, 0.5, win=(44.3, 45.2))
 
 eng = hall(eng[:N], 1.2, 0.14, 3500, seed=9)
 for row in LOG:
@@ -224,7 +225,8 @@ subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-af",
                 f"volume={gain:.2f}dB,alimiter=limit=0.79:attack=4:release=150:level=false,lowpass=f=17000:p=2", "-ar", str(SR), master], check=True)
 
 # the picture: hold the last frame 3 s so the score can finish
+# the card is at full brightness until ~54.77 (it fades after): hold a full frame from 54.6, then fade all to black
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", PICT, "-i", master, "-map", "0:v", "-map", "1:a",
-                "-vf", "tpad=stop_mode=clone:stop_duration=3", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
+                "-vf", "trim=0:54.6,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=3.4,fade=t=out:st=56.2:d=1.8", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-t", str(DUR), "-movflags", "+faststart", OUT], check=True)
 print("wrote", OUT)
