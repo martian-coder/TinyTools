@@ -14,8 +14,8 @@ each event set relative to how loud the music is at that moment:
   34.4-36.3  the music's breath   the car roars through the score's only gap, into the car shot at 35.0
   38-44.6    hero                 the engine revving under the theme
 
-The ending: the score stops dead on the cut to the title (45.0). Half a second of silence; then the beast wakes as the
-engine emerges from the dark (a low, lumpy growl and a breath), roars as BYTEFLARE V12 lands (a revving V12 with a
+The ending: the score's rhythm stops on the cut to the title (45.0) and its last hit blooms into a long, dark echo;
+out of that echo the beast wakes as the engine emerges from the dark (a low, lumpy growl and a breath), roars as BYTEFLARE V12 lands (a revving V12 with a
 low brass 'flare' and a sub impact), and rumbles away to nothing. The title is held to the end, with a small
 COMING SOON at the bottom. 55 s.
 
@@ -152,9 +152,27 @@ w = wave.open(os.path.join(TMP, "music48.wav"))
 mus = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2).astype(np.float64) / 32768
 music = np.zeros((N, 2))
 music[: min(N, len(mus))] = mus[:N]
-# the hard stop: the score stops dead on the cut to the title (a 12 ms edge, so it doesn't click)
+music = lp(music, 20000, hp=20)  # remove the DC the vocal separation leaves
+# the stop, with a reverb throw: the score's rhythm stops on the cut to the title (a 0.3 s fade from 44.95), and its
+# last hit blooms into a long, dark echo that fades away over ~2.5 s while the beast's growl rises out of it
 tm = np.arange(N) / SR
-music *= np.clip((45.0 - tm) / 0.012, 0, 1)[:, None]
+a_, b_ = int(44.5 * SR), int(45.0 * SR)
+seg = music[a_:b_] * (np.minimum(1, np.arange(b_ - a_) / (0.05 * SR)) * np.minimum(1, (b_ - a_ - np.arange(b_ - a_)) / (0.03 * SR)))[:, None]
+nt = int(4.5 * SR)
+tt_ = np.arange(nt) / SR
+ir = np.random.default_rng(77).standard_normal((nt, 2)) * np.exp(-6.9 * tt_ / 4.0)[:, None]
+ir = 0.5 * lp(ir, 2600) + 0.5 * lp(ir, 900) * np.exp(-tt_ / 1.2)[:, None]
+ir /= np.sqrt((ir**2).sum(0))
+L_ = len(seg) + nt
+nfft = 1 << (L_ - 1).bit_length()
+tail = np.fft.irfft(np.fft.rfft(seg, nfft, axis=0) * np.fft.rfft(ir, nfft, axis=0), nfft, axis=0)[:L_]
+music *= np.clip((45.25 - tm) / 0.3, 0, 1)[:, None] ** 1.5
+tail_t = 44.5 + np.arange(L_) / SR
+tail *= (np.clip((tail_t - 44.85) / 0.2, 0, 1) * np.clip((47.6 - tail_t) / 2.4, 0, 1) ** 1.6)[:, None]
+ref = np.sqrt(np.mean(music[int(44.6 * SR) : int(44.95 * SR)] ** 2))
+tail *= 0.8 * ref / (np.sqrt(np.mean(tail[int(0.5 * SR) : int(0.8 * SR)] ** 2)) + 1e-12)
+m_ = min(L_, N - a_)
+music[a_ : a_ + m_] += tail[:m_]
 
 
 # ---------------------------------------------------------------- the engine layer, set against the music
@@ -209,13 +227,12 @@ eng = hall(eng[:N], 1.2, 0.14, 3500, seed=9)
 
 
 # ---------------------------------------------------------------- the beast
-def beast(dur=9.4, seed=40):
+def beast(dur=9.7, seed=40, T0=1.4):
     """the V12 waking like an animal: a low lumpy growl with a breath (0-1.1 s), a roar as the title lands (a fast
     rev with a low brass flare and a sub impact), then rumbling down to a burbling idle and away. Kept round."""
     n = int(dur * SR)
     t = np.arange(n) / SR
     r = np.random.default_rng(seed)
-    T0 = 1.1  # the roar
     u = np.maximum(t - T0, 0)
     # rpm: a lumpy 650-900 growl, a rev to ~6,800, a slow fall to a ~900 burble
     growl = 700 + 160 * np.sin(2 * np.pi * 2.3 * t) + 120 * lp(r.standard_normal(n), 4) * 6
@@ -250,13 +267,13 @@ def beast(dur=9.4, seed=40):
 
 bst = beast()
 bus = np.zeros((N + 6 * SR, 2))
-core = bst[int(1.1 * SR) : int(2.1 * SR)]
-g = 10 ** ((-12.5 - rms_db(core)) / 20)  # the roar about as loud as the score's loud passages, not louder
-i = int(45.55 * SR)
+core = bst[int(1.4 * SR) : int(2.4 * SR)]
+g = 10 ** ((-14.5 - rms_db(core)) / 20)  # the roar a touch under the score's loud passages (it comes out of silence)
+i = int(45.25 * SR)
 bus[i : i + len(bst)] += bst * g
 bus = hall(bus, 3.4, 0.3, 2600, seed=41)[:N]
 eng = eng + bus
-LOG.append(("beast roar", 45.55 + 1.1, 0.0, -12.5))
+LOG.append(("beast roar", 45.25 + 1.4, 0.0, -14.5))
 for row in LOG:
     print("  %-14s at %5.2f  music %6.1f dB  engine %6.1f dB" % row)
 
@@ -295,10 +312,11 @@ for ch, w_ in zip(word, ws):
 cs = os.path.join(TMP, "coming-soon.png")
 img.save(cs)
 fc = ("[0:v]trim=0:49.9,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=5.1,"
-      "noise=c0s=3:c0f=t+u:enable='gte(t,49.9)'[v];"
+      "noise=c0s=12:allf=t:enable='gte(t,49.9)'[v];"
       "[2:v]format=rgba,fade=t=in:st=50.2:d=0.9:alpha=1[cs];"
-      "[v][cs]overlay=(W-w)/2:1745:enable='gte(t,50.2)',fade=t=out:st=54.0:d=1.0[o]")
+      "[v][cs]overlay=(W-w)/2:1700:enable='gte(t,50.2)',fade=t=out:st=54.0:d=1.0[o]")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", PICT, "-i", master, "-loop", "1", "-t", str(DUR), "-i", cs,
-                "-filter_complex", fc, "-map", "[o]", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
-                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-t", str(DUR), "-movflags", "+faststart", OUT], check=True)
+                "-filter_complex", fc, "-map", "[o]", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-crf", "21",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-t", str(DUR), "-movflags", "+faststart", OUT],
+               check=True)
 print("wrote", OUT)
