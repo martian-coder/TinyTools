@@ -21,6 +21,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("src")
 ap.add_argument("out")
 ap.add_argument("--decal", nargs=7, type=float)
+ap.add_argument("--erase", nargs=7, type=float, action="append", help="REF_T X0 Y0 X1 Y1 T_START T_END of a badge to paint out")
 ap.add_argument("--preview", nargs=2)
 args = ap.parse_args()
 FONT = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
@@ -82,10 +83,56 @@ def motion(i, j):
     return A, err
 
 
+# texture source offsets for the exemplar fill (pixels, at 1280x720); the one whose border best
+# matches the hole's border is used, with hysteresis so the choice doesn't flicker
+EX_OFFS = [(-90, 0), (-130, 0), (0, -90), (-70, -70), (-110, -50), (0, -130), (-60, 40), (-160, 0)]
+hole_dil = cv2.dilate(hole_box, np.ones((9, 9), np.uint8))
+band = (cv2.dilate(hole_dil, np.ones((13, 13), np.uint8)) > 0) & (hole_dil == 0)
+hy, hx = np.where(hole_dil > 0)
+HC = (int((hx.min() + hx.max()) / 2), int((hy.min() + hy.max()) / 2))
+hb = (hx.min() - 8, hy.min() - 8, hx.max() + 9, hy.max() + 9)  # patch box in work-box coords
+state = {"ex": None, "ex_err": 1e9}
+
+
+def exemplar(img_box):
+    """copy real texture from a nearby offset patch and blend it in with Poisson cloning"""
+    best = None
+    for (dx, dy) in EX_OFFS:
+        ys_ = slice(hb[1] + dy, hb[3] + dy)
+        xs_ = slice(hb[0] + dx, hb[2] + dx)
+        if hb[1] + dy < 0 or hb[0] + dx < 0 or hb[3] + dy > BH or hb[2] + dx > BW:
+            continue
+        shifted = np.zeros_like(img_box)
+        shifted[hb[1]:hb[3], hb[0]:hb[2]] = img_box[ys_, xs_]
+        e = np.abs(shifted.astype(np.float32) - img_box.astype(np.float32))[band].mean()
+        if best is None or e < best[0]:
+            best = (e, (dx, dy), shifted)
+    if best is None:
+        return None
+    cur = state["ex"]
+    if cur is not None and cur != best[1]:
+        # keep the previous offset unless the new one is clearly better
+        dx, dy = cur
+        shifted = np.zeros_like(img_box)
+        shifted[hb[1]:hb[3], hb[0]:hb[2]] = img_box[hb[1] + dy:hb[3] + dy, hb[0] + dx:hb[2] + dx]
+        e = np.abs(shifted.astype(np.float32) - img_box.astype(np.float32))[band].mean()
+        if e < best[0] * 1.35:
+            best = (e, cur, shifted)
+    state["ex"] = best[1]
+    src = best[2]
+    mask = (hole_dil > 0).astype(np.uint8) * 255
+    try:
+        return cv2.seamlessClone(src, img_box, mask, HC, cv2.NORMAL_CLONE).astype(np.float32)
+    except cv2.error:
+        return None
+
+
 def unspark(i):
     img = frames[i]
-    roi = img[BY0:BY1, BX0:BX1].astype(np.float32)
-    cands, weights = [], []
+    box = img[BY0:BY1, BX0:BX1].copy()
+    roi = box.astype(np.float32)
+    best = None
+    # 1) a single motion-aligned neighbour that fully sees behind the sparkle (sharp, moves right)
     for o in OFFS:
         j = i + o
         if j < 0 or j >= N:
@@ -94,87 +141,159 @@ def unspark(i):
         if r is None:
             continue
         A, err = r
-        if err > 6.0:
+        if err > 4.0:
             continue
-        src = frames[j][BY0:BY1, BX0:BX1]
-        w = cv2.warpAffine(src, A, (BW, BH), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
-        # where did the hole of frame j land? those pixels are not valid
         hj = cv2.warpAffine(hole_box, A, (BW, BH), flags=cv2.INTER_NEAREST, borderValue=1)
-        valid = (hj == 0)
-        # small per-candidate brightness match on the ring
-        gain = (roi[ring].mean() + 1) / (w[ring].mean() + 1)
-        cands.append(np.where(valid[..., None], w * gain, np.nan))
-        weights.append(err)
-        if len(cands) >= 6:
-            break
-    fill = None
-    if cands:
-        stack = np.array(cands)
-        fill = np.nanmedian(stack, axis=0)
-    tel = cv2.inpaint(img[BY0:BY1, BX0:BX1], hole_box, 7, cv2.INPAINT_TELEA).astype(np.float32)
-    if fill is None:
-        fill = tel
+        if (hj[hole_dil > 0] > 0).any():
+            continue
+        if best is None or err < best[0]:
+            w = cv2.warpAffine(frames[j][BY0:BY1, BX0:BX1], A, (BW, BH), flags=cv2.INTER_CUBIC,
+                               borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+            gain = (roi[band].mean() + 1) / (w[band].mean() + 1)
+            best = (err, w * gain)
+            if err < 2.0:
+                break
+    if best is not None:
+        fill = best[1]
     else:
-        miss = ~np.isfinite(fill[..., 0])
-        fill[miss] = tel[miss]
-    soft = cv2.GaussianBlur(hole_box.astype(np.float32), (0, 0), 2.0)[..., None]
-    soft = np.clip(soft * 1.7, 0, 1)
+        # 2) camera (nearly) still: synthesise from nearby real texture
+        fill = exemplar(box)
+        if fill is None:
+            fill = cv2.inpaint(box, hole_box, 7, cv2.INPAINT_TELEA).astype(np.float32)
+    soft = cv2.GaussianBlur(hole_dil.astype(np.float32), (0, 0), 2.5)[..., None]
+    soft = np.clip(soft * 1.4, 0, 1)
     out = roi * (1 - soft) + fill * soft
     img[BY0:BY1, BX0:BX1] = np.clip(out, 0, 255).astype(np.uint8)
 
 
-# ---------------- decal
-dec = None
-if args.decal:
-    ref_t, dx0, dy0, dx1, dy1, t0, t1 = args.decal
+# ---------------- tracking (shared by the decal and the badge paint-outs)
+def gsmooth(x, sigma):
+    if sigma <= 0 or len(x) < 3:
+        return x
+    r = int(3 * sigma)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    return np.convolve(np.pad(x, r, mode="edge"), k, mode="valid")
+
+
+def track(ref_t, box, t0, t1, name):
+    """lock onto a badge with template matching; returns ({frame: (affine REF->frame, visibility)}, OLD quad)"""
+    dx0, dy0, dx1, dy1 = box
     REF = int(round(ref_t * FPS))
     F0, F1 = max(0, int(round(t0 * FPS))), min(N - 1, int(round(t1 * FPS)))
     OLD = np.float32([[dx0, dy0], [dx1, dy0], [dx1, dy1], [dx0, dy1]])
     PADT = 6
     tx0, ty0, tx1, ty1 = int(dx0) - PADT, int(dy0) - PADT, int(dx1) + PADT, int(dy1) + PADT
     TPL = orig_gray[REF][ty0:ty1, tx0:tx1].astype(np.float32)
-    SCALES = np.linspace(0.7, 1.4, 29)
+    SCALES = np.linspace(0.6, 1.6, 41)
     rc = ((tx0 + tx1) / 2, (ty0 + ty1) / 2)
 
-    def locate(i, guess, s_guess):
+    tpl_state = {}
+
+    def locate(i, guess, s_guess, tpl):
         g = orig_gray[i].astype(np.float32)
         best = (-2, None, None)
-        for s in SCALES[np.abs(SCALES - s_guess) <= 0.06]:
-            t = cv2.resize(TPL, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+        for sc_ in SCALES[np.abs(SCALES - s_guess) <= 0.05]:
+            t = cv2.resize(tpl, None, fx=sc_, fy=sc_, interpolation=cv2.INTER_AREA)
             th, tw = t.shape
             gx, gy = guess
-            sx0, sy0 = int(max(0, gx - tw / 2 - 40)), int(max(0, gy - th / 2 - 40))
-            win = g[sy0:int(min(H, gy + th / 2 + 40)), sx0:int(min(W, gx + tw / 2 + 40))]
+            sx0, sy0 = int(max(0, gx - tw / 2 - 30)), int(max(0, gy - th / 2 - 30))
+            win = g[sy0:int(min(H, gy + th / 2 + 30)), sx0:int(min(W, gx + tw / 2 + 30))]
             if win.shape[0] <= th or win.shape[1] <= tw:
                 continue
             r = cv2.matchTemplate(win, t, cv2.TM_CCOEFF_NORMED)
             _, mv, _, ml = cv2.minMaxLoc(r)
             if mv > best[0]:
-                best = (mv, (sx0 + ml[0] + tw / 2, sy0 + ml[1] + th / 2), s)
+                best = (mv, (sx0 + ml[0] + tw / 2, sy0 + ml[1] + th / 2), sc_)
         return best
 
-    pos = {REF: (rc, 1.0, 1.0)}
+    pos = {REF: (rc, 1.0, 1.0, True)}
     for rng in (range(REF + 1, F1 + 1), range(REF - 1, F0 - 1, -1)):
         prev = REF
+        tpl = TPL.copy()
         for i in rng:
-            sc, c, s = locate(i, pos[prev][0], pos[prev][1])
-            if c is None or sc < 0.45:  # badge lost: keep last pose, mark invisible
-                pos[i] = (pos[prev][0], pos[prev][1], max(sc, -1))
-            else:
-                pos[i] = (c, s, sc)
+            pc, ps = pos[prev][0], pos[prev][1]
+            sc, c, s_ = locate(i, pc, ps, tpl)
+            if c is not None and sc >= 0.8:
+                # adaptive template: follow gradual perspective change, blended to limit drift
+                th_, tw_ = TPL.shape
+                cw_, ch_ = tw_ * s_, th_ * s_
+                xa, ya = int(round(c[0] - cw_ / 2)), int(round(c[1] - ch_ / 2))
+                cur = orig_gray[i][max(0, ya):ya + int(round(ch_)), max(0, xa):xa + int(round(cw_))]
+                if cur.shape[0] > 4 and cur.shape[1] > 4:
+                    cur = cv2.resize(cur.astype(np.float32), (tw_, th_), interpolation=cv2.INTER_AREA)
+                    tpl = 0.6 * tpl + 0.4 * cur
+            good = c is not None and sc >= 0.55
+            # a weak match that jumps away from the last pose is a false lock, not motion
+            if good and sc < 0.7 and np.hypot(c[0] - pc[0], c[1] - pc[1]) > 5:
+                good = False
+            pos[i] = (c, s_, sc, True) if good else (pc, ps, max(sc, -1), False)
             prev = i
     keys = sorted(pos)
-    arr = np.array([[pos[k][0][0], pos[k][0][1], pos[k][1], pos[k][2]] for k in keys])
-    kern = np.array([1, 4, 6, 4, 1], np.float32) / 16
-    pad = np.pad(arr, ((2, 2), (0, 0)), mode="edge")
-    sm = np.array([np.convolve(pad[:, j], kern, mode="valid") for j in range(4)]).T
-    vis = np.clip((arr[:, 3] - 0.45) / 0.2, 0, 1)  # visibility from match score (raw, not smoothed)
-    vis = np.convolve(np.pad(vis, 3, mode="edge"), np.ones(7) / 7, mode="valid")
+    ok = np.array([pos[k][3] for k in keys])
+    cx_ = np.array([pos[k][0][0] for k in keys], float)
+    cy_ = np.array([pos[k][0][1] for k in keys], float)
+    s_a = np.array([pos[k][1] for k in keys], float)
+    # bridge short losses by interpolation; only long losses fade the overlay out
+    idxs = np.arange(len(keys))
+    if ok.sum() >= 2:
+        for arr_ in (cx_, cy_, s_a):
+            arr_[~ok] = np.interp(idxs[~ok], idxs[ok], arr_[ok])
+    vis = ok.astype(float)
+    run = 0
+    for n in range(len(vis) + 1):
+        if n < len(vis) and not ok[n]:
+            run += 1
+            continue
+        if 0 < run <= 14:
+            vis[n - run:n] = 1.0
+        run = 0
+    vis = gsmooth(vis, 2.0)
+    cx_, cy_ = gsmooth(cx_, 1.6), gsmooth(cy_, 1.6)
+    s_a = gsmooth(s_a, 5.0)
     A = {}
     for n, kk in enumerate(keys):
-        cxk, cyk, sk, _ = sm[n]
-        A[kk] = (np.float32([[sk, 0, cxk - sk * rc[0]], [0, sk, cyk - sk * rc[1]]]), vis[n])
-    print("decal: frames %d-%d, min score %.2f, visible frames %d" % (F0, F1, arr[:, 3].min(), int((vis > 0.5).sum())))
+        sk = s_a[n]
+        A[kk] = (np.float32([[sk, 0, cx_[n] - sk * rc[0]], [0, sk, cy_[n] - sk * rc[1]]]), float(np.clip(vis[n], 0, 1)))
+    print("%s: frames %d-%d, locked %d/%d, visible %d" % (name, F0, F1, int(ok.sum()), len(ok), int((vis > 0.5).sum())))
+    return A, OLD
+
+
+def paint_out(img, Ai, OLD, v, grow=5):
+    q = cv2.transform(OLD[None], Ai)[0]
+    m = np.zeros((H, W), np.uint8)
+    cv2.fillConvexPoly(m, q.astype(np.int32), 255)
+    m = cv2.dilate(m, np.ones((grow, grow), np.uint8))
+    x_, y_, w_, h_ = cv2.boundingRect(m)
+    x_, y_ = max(0, x_ - 20), max(0, y_ - 20)
+    sl = (slice(y_, y_ + h_ + 40), slice(x_, x_ + w_ + 40))
+    clean = img.copy()
+    clean[sl] = cv2.inpaint(img[sl], m[sl], 9, cv2.INPAINT_TELEA)
+    soft = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.5)[..., None] * v
+    return clean, m, soft
+
+
+erasers = []
+for k, e in enumerate(args.erase or []):
+    ref_t, ex0, ey0, ex1, ey1, t0, t1 = e
+    Ae, OLDe = track(ref_t, (ex0, ey0, ex1, ey1), t0, t1, f"erase{k}")
+    erasers.append((Ae, OLDe))
+
+
+def erase_all(i):
+    img = frames[i]
+    for Ae, OLDe in erasers:
+        if i not in Ae or Ae[i][1] <= 0.01:
+            continue
+        clean, m, soft = paint_out(img, Ae[i][0], OLDe, Ae[i][1], grow=7)
+        img[:] = np.clip(img * (1 - soft) + clean * soft, 0, 255).astype(np.uint8)
+
+
+# ---------------- decal
+dec = None
+if args.decal:
+    ref_t, dx0, dy0, dx1, dy1, t0, t1 = args.decal
+    A, OLD = track(ref_t, (dx0, dy0, dx1, dy1), t0, t1, "decal")
 
     S = 4
     dw = (dx1 - dx0) * 1.2
@@ -198,6 +317,8 @@ if args.decal:
 
     def comp(m, n):
         return (np.vstack([m, [0, 0, 1]]) @ np.vstack([n, [0, 0, 1]]))[:2]
+
+    shade_state = {}
 
     def redecal(i):
         if i not in A:
@@ -223,6 +344,11 @@ if args.decal:
         rg = cv2.dilate(m, np.ones((25, 25), np.uint8)) & ~cv2.dilate(m, np.ones((9, 9), np.uint8))
         lum = float(cv2.cvtColor(clean, cv2.COLOR_BGR2GRAY)[rg > 0].mean())
         shade = np.clip(0.62 + lum / 140, 0.62, 1.0)
+        # ease lighting changes over ~8 frames so passing lasers don't make the decal pop
+        prev_shade = shade_state.get('v')
+        if prev_shade is not None and shade_state.get('i') == i - 1:
+            shade = prev_shade + (shade - prev_shade) * 0.12
+        shade_state.update(v=shade, i=i)
         new = clean * (1 - a) + col * shade * a
         img[:] = np.clip(img * (1 - v) + new * v, 0, 255).astype(np.uint8)
 
@@ -231,6 +357,7 @@ if args.decal:
 
 def process(i):
     unspark(i)
+    erase_all(i)
     if dec:
         dec(i)
     return frames[i]
