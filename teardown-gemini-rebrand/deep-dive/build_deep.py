@@ -114,6 +114,22 @@ def kill_yellow(fr, ts=99.0, xmax=760):
     fr[:, :xmax] = cv2.inpaint(fr[:, :xmax], m, 6, cv2.INPAINT_TELEA)
     return fr
 
+def kill_tyre_text(fr, xmax=430):
+    """small light glyphs on dark rubber (tyre-maker-style sidewall text) in the left part of the frame -> inpaint"""
+    sub = fr[:, :xmax]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)
+    dark = cv2.blur((g < 55).astype(np.float32), (41, 41))
+    med = cv2.medianBlur(g, 25).astype(np.int16)
+    bright = (((g.astype(np.int16) - med) > 20) & (g > 45) & (dark > 0.5)).astype(np.uint8) * 255
+    n, lab, st, _ = cv2.connectedComponentsWithStats(bright)
+    m = np.zeros_like(bright)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a <= 260 and max(w, h) <= 40: m[lab == i] = 255
+    if m.sum() < 255 * 8: return fr
+    m = cv2.dilate(m, np.ones((5, 5), np.uint8))
+    fr[:, :xmax] = cv2.inpaint(sub, m, 4, cv2.INPAINT_TELEA)
+    return fr
+
 # ---------------------------------------------------------------- overlays
 def lower_third(title, sub):
     L = new_layer(); d = ImageDraw.Draw(L)
@@ -232,13 +248,13 @@ def lab_static(mod, parts, sel, caption, stats, graph):
         d.text((bx + 18, 36), t, font=font("Inter-SemiBold.otf", 22), fill=WH)
     d.text((40, 112), f"MODULE {mod + 1:02d} / 04   ·   {MODULES[mod]}   ·   12 CYLINDERS · 48 VALVES", font=font("mono:Regular", 20), fill=GREY)
     # left parts panel
-    d.rectangle([0, 152, 470, 472], fill=(10, 12, 14, 240))
+    d.rectangle([0, 152, 470, 438], fill=(10, 12, 14, 255))
     track_text(d, (30, 172), "PARTS", font("Inter-SemiBold.otf", 20), GOLD, 4)
     for j, t in enumerate(parts):
-        if j == sel: d.rectangle([24, 214 + j * 44, 28, 240 + j * 44], fill=RED)
-        d.text((40, 209 + j * 44), t, font=font("Inter-Medium.otf", 26), fill=WH if j == sel else GREY)
+        if j == sel: d.rectangle([24, 205 + j * 42, 28, 231 + j * 42], fill=RED)
+        d.text((40, 200 + j * 42), t, font=font("Inter-Medium.otf", 26), fill=WH if j == sel else GREY)
     # right data panel
-    d.rectangle([1585, 152, W, 898], fill=(12, 14, 16, 248)); d.rectangle([1585, 152, 1589, 898], fill=RED)
+    d.rectangle([1540, 152, W, 898], fill=(12, 14, 16, 255)); d.rectangle([1540, 152, 1544, 898], fill=RED)
     d.text((1610, 178), graph[0], font=font("Inter-SemiBold.otf", 18), fill=GOLD)
     gx0, gy0, gw, gh = 1610, 222, 280, 170
     d.rectangle([gx0, gy0, gx0 + gw, gy0 + gh], outline=(44, 48, 52))
@@ -275,12 +291,15 @@ def lab_dynamic(L_static, mod, prog, graph, t):
 def lab_labels(labels, t):
     L = new_layer(); d = ImageDraw.Draw(L)
     any_ = False
-    for (x0, y0, x1, y1), t_on, a1, a2 in labels:
+    for keys, t_on, a1, a2 in labels:
         a = ease((t - t_on) / 0.25)
         if a <= 0: continue
         any_ = True
-        x0, y0, x1, y1 = [v * 1.5 for v in (x0, y0, x1, y1)]
-        x0 -= 6; y0 -= 6; y1 += 6
+        ks = sorted(keys); tt = min(max(t, ks[0]), ks[-1])
+        k1 = next(k for k in ks if k >= tt); k0 = max([k for k in ks if k <= tt])
+        u = 0 if k1 == k0 else (tt - k0) / (k1 - k0)
+        x0, y0, x1, y1 = [(keys[k0][i] * (1 - u) + keys[k1][i] * u) * 1.5 for i in range(4)]
+        x0 -= 12; y0 -= 12; y1 += 12; x1 += 12
         w = max(x1 - x0, d.textlength(a1, font=font("Inter-SemiBold.otf", 24)) + 34, d.textlength(a2, font=font("Inter-Medium.otf", 19)) + 34)
         d.rectangle([x0, y0, x0 + w, max(y1, y0 + 64)], fill=(12, 14, 16, int(250 * a))); d.rectangle([x0, y0, x0 + 4, max(y1, y0 + 64)], fill=RED + (int(255 * a),))
         d.text((x0 + 16, y0 + 7), a1, font=font("Inter-SemiBold.otf", 24), fill=WH + (int(255 * a),))
@@ -301,8 +320,13 @@ LAB = {
     "N05b": dict(mod=1, parts=["Camshafts ×4", "Cam lobes", "Valve springs", "Titanium valves ×48", "Valve guides"], sel=2,
                  cap="VALVETRAIN  ·  the cam lobe pushes the valve open, the spring snaps it shut",
                  stats=[("ENGINE SPEED", "13,000 rpm"), ("CAM SPEED", "6,500 rpm"), ("OPENINGS / VALVE / s", "108")], graph=GR_VALVE,
-                 labels=[((222, 287, 352, 325), 5.95, "CAM LOBE", "pushes the valve open"), ((242, 358, 370, 397), 6.7, "DUAL VALVE SPRINGS", "snap it shut again"),
-                         ((245, 437, 392, 475), 6.55, "TITANIUM VALVE", "light = higher rpm"), ((280, 520, 383, 558), 6.75, "VALVE GUIDE", "keeps it straight")]),
+                 labels=[  # Gemini's callouts drift as the camera pushes in: keyframed boxes (720p) at t = 6, 7, 8, 9, 9.9
+                     ({6: (253, 327, 380, 360), 7: (244, 316, 371, 349), 8: (237, 304, 360, 337), 9: (229, 296, 356, 329), 9.9: (222, 287, 352, 325)}, 5.6, "CAM LOBE", "pushes the valve open"),
+                     ({6: (307, 403, 424, 436), 7: (287, 391, 407, 424), 8: (273, 380, 391, 413), 9: (251, 370, 380, 403), 9.9: (242, 358, 370, 397)}, 5.6, "DUAL VALVE SPRINGS", "snap it shut again"),
+                     ({6: (331, 480, 469, 513), 7: (311, 469, 451, 503), 8: (287, 459, 429, 492), 9: (263, 448, 411, 481), 9.9: (245, 437, 392, 475)}, 5.6, "TITANIUM VALVE", "light = higher rpm"),
+                     ({6: (371, 560, 463, 592), 7: (344, 549, 440, 583), 8: (324, 540, 417, 573), 9: (300, 529, 393, 563), 9.9: (280, 520, 383, 558)}, 5.6, "VALVE GUIDE", "keeps it straight"),
+                     ({6: (867, 573, 980, 600), 8: (867, 593, 980, 613), 9.9: (850, 600, 975, 636)}, 5.6, "VALVE LASH", "a tiny running gap")]),
+
     "N14a": dict(mod=2, parts=["Piston crown", "Piston rings", "Oil jet", "Connecting rod", "Gudgeon pin"], sel=0,
                  cap="COMBUSTION  ·  the flame front drives the piston down; an oil jet cools it from below",
                  stats=[("FIRINGS / CYL / s", "108"), ("WHOLE ENGINE", "1,300 / s"), ("MEAN PISTON SPEED", "21.7 m/s")], graph=GR_COMB),
@@ -384,8 +408,10 @@ def frames_of(it, idx):
         n = item_frames(it)
         for j, fr in enumerate(decode(p, a, b - a, size)):
             if o.get("ptr"): fr = kill_pointer(fr)
-            if p == N18: fr = kill_yellow(fr, a + j / FPS)
-            elif p == N18R: fr = kill_yellow(fr)
+            if p == N18:
+                fr = kill_yellow(fr, a + j / FPS)
+                if 19.0 <= a + j / FPS <= 31.0: fr = kill_tyre_text(fr)
+            elif p == N18R: fr = kill_tyre_text(kill_yellow(fr))
             yield (fr if big else up(fr)), j, n
     else:
         fr0 = next(decode(p, a, 1.0 / FPS + 0.01, size))
