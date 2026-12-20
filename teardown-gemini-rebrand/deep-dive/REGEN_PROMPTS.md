@@ -40,3 +40,30 @@ Attach the livery reference image (the red BYTEFLARE car) to every prompt.
 ### Check before uploading
 - Count the trumpets (12) and the pistons (two rows of six in a V).
 - No garbled text or logos on parts. If any appears, regenerate or tell Claude where it is.
+
+---
+
+# Update after the v3 scene audit (VERIFY_V3.md)
+
+The v3 audit counted the engine in every clip. Only the opening split (V2 0–10 s) shows a real V12 (two rows of six
+trumpets). The other engine shots show a V10 (5 + 5), an inline-4 cutaway, a 4-piston front cutaway or a V8, and the
+race-car teardown clips carry a prancing-horse-style shield from 8.5 s. Adding pistons on top of moving AI footage
+would look patched, so these shots need regenerating. Each new 8–10 s clip adds about 20 s to the film once slowed down
+and narrated, so **6–8 new clips take the documentary from about 4 minutes to 10–12+ minutes** without padding.
+
+Style suffix for every prompt: *dark graphite tiled studio, red laser guide lines, cinematic 35mm, slow motion-control
+camera, 24 fps, photoreal, no text, no logos except the BYTEFLARE livery, no watermark.* Attach the livery image.
+
+| # | Replaces | Prompt |
+|---|---|---|
+| R1 | studio car without the race livery | The BYTEFLARE RACING 01 Formula 1 car (glossy red body, black carbon floor, large white BYTEFLARE on the sidepod and rear wing, white 01 on the nose) on a turntable in a dark studio; slow 3/4 orbit, no text other than BYTEFLARE and 01. |
+| R2 | bodywork split in the matching livery | Same BYTEFLARE 01 car; the red engine cover and sidepods lift straight up along red laser lines, revealing a 3.5-litre V12 with two banks of six chrome intake trumpets, twelve in total. |
+| R3 | V10 close-ups (orbit, cams, heads) | Close slow orbit of a 1990s 3.5-litre Formula 1 V12, two cylinder banks of six at 65 degrees, exactly twelve polished intake trumpets in two rows of six, six coil packs per bank, gearbox at the rear only. |
+| R4 | inline-4 / 4-piston front cutaway | Front-on cutaway of the same V12: both banks sectioned, six pistons visible in each bank forming a V, crankshaft below, gold oil galleries, cylinders firing in sequence. |
+| R5 | crank side cutaway with 5 pistons | Side cutaway of one bank of the V12 showing six pistons and connecting rods on a long crankshaft, cyan torsional wave travelling along the crank. |
+| R6 | reassembly endings (black car, tyre-brand car) | Parts fly back together into the BYTEFLARE RACING 01 car in the dark studio, ending on a 3/4 rear hero shot, plain black tyres with no sidewall text. |
+| R7 | race-car teardown (shield, V8) | BYTEFLARE 01 car in a concrete garage under ceiling lights; bodywork lifts to reveal a V12 with twelve trumpets; no badges or shields of any kind on the bodywork or chassis. |
+| R8 | lab macros without HUD | Macro shot inside one cylinder of a racing V12: intake air enters past the valves, injector spray, spark, flame front; dark background, no user interface, no text. |
+| R9 | ending close-up | BYTEFLARE 01 car in the garage, exhaust flame and light smoke, then a slow push to the nose showing a clean white 01; no track, no banners. |
+
+Tip: add "plain black tyres, no sidewall lettering" to every prompt that shows the car.
