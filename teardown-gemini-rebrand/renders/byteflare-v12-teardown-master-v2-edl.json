@@ -1,0 +1,68 @@
+{
+ "total": 113.9,
+ "segments": [
+  {
+   "clip": "G",
+   "in": 0.0,
+   "out": 9.6,
+   "reverse": false,
+   "starts_at": 0.0
+  },
+  {
+   "clip": "A",
+   "in": 0.0,
+   "out": 30.9,
+   "reverse": false,
+   "starts_at": 9.6
+  },
+  {
+   "clip": "D",
+   "in": 30.9,
+   "out": 40.0,
+   "reverse": false,
+   "starts_at": 40.5
+  },
+  {
+   "clip": "A",
+   "in": 33.0,
+   "out": 41.0,
+   "reverse": false,
+   "starts_at": 49.6
+  },
+  {
+   "clip": "C",
+   "in": 0.0,
+   "out": 30.9,
+   "reverse": false,
+   "starts_at": 57.0
+  },
+  {
+   "clip": "E",
+   "in": 30.9,
+   "out": 39.95,
+   "reverse": false,
+   "starts_at": 87.65
+  },
+  {
+   "clip": "J",
+   "in": 32.0,
+   "out": 41.0,
+   "reverse": false,
+   "starts_at": 96.3
+  },
+  {
+   "clip": "G",
+   "in": 0.0,
+   "out": 4.0,
+   "reverse": true,
+   "starts_at": 105.3
+  },
+  {
+   "clip": "HOLD",
+   "in": 0.0,
+   "out": 4.6,
+   "reverse": false,
+   "starts_at": 109.3
+  }
+ ]
+}
