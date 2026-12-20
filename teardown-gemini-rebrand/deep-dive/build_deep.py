@@ -620,7 +620,7 @@ def build_audio(starts, total_frames):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
     js = r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1]; m = json.loads(js)
     af = ("lowpass=f=17000,loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
-          "measured_thresh={input_thresh}:offset={target_offset}:linear=true,alimiter=limit=0.84:level=false").format(**m)
+          "measured_thresh={input_thresh}:offset={target_offset}:linear=true,afade=t=in:d=0.05,alimiter=limit=0.74:level=false").format(**m)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af", af, "-ar", str(SR), OUT + ".mix.wav"], check=True)
     # sound bed for the narration mix
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", OUT + ".mix.wav", "-c:a", "flac", OUT[:-4] + "-sfx-bed.flac"], check=True)
