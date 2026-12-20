@@ -198,7 +198,7 @@ EDL = [
     ("clip", V2, 0.00, 6.50, dict(tin=("fade", 12), speed=0.5, caps=[(0.5, 2.5, "THE CHASSIS", "carbon fibre, red over black"), (3.0, 6.3, "BODYWORK", "the carbon skin lifts away")])),
     ("hold", V2, 6.50, 12.0, dict(tin=("cut",), labels=REVEAL_LABELS)),
     # split at the master's own hard cut (9.6 s) so the slow motion never blends across it
-    ("clip", V2, 6.50, 8.80, dict(tin=("cut",), speed=0.5)),   # flames rise from the trumpets after 8.9 s
+    ("clip", V2, 6.50, 8.55, dict(tin=("cut",), speed=0.5)),   # flames rise from the trumpets from about 8.6 s
     ("clip", V2, 9.62, 20.40, dict(tin=("cut",), speed=0.5, caps=[(10.6, 15.0, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")])),
     # ---- chapter 2: breathing
     ("card", N05H, 2.0, 3.5, dict(tin=("black", 10), card=("02", "CHAPTER TWO", "HOW IT", "BREATHES"))),
@@ -221,8 +221,7 @@ EDL = [
     ("card", E_, 32.5, 3.5, dict(tin=("black", 10), card=("05", "CHAPTER FIVE", "THE", "HEAT"))),
     ("clip", E_, 31.90, 34.40, dict(tin=("fade", 10), speed=0.5, wm=True, tele=dict(rpm=(11800, 12300), thr=(0.9, 1.0), gear="N", oil=(112, 121), water=(96, 104)),
                                     caps=[(32.2, 34.2, "RADIATORS", "water and oil shed their heat to the air")])),
-    ("clip", J, 35.00, 36.25, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(12300, 12800), thr=(1.0, 1.0), gear="N", oil=(118, 121), water=(100, 102)),
-                                   caps=[(35.2, 36.15, "EXHAUST", "pipe lengths tuned to the pressure waves")])),
+    # J exhaust shot dropped: clean part is only 1.25 s, too short to read
     # ---- back together, and out of the garage
     ("clip", V2, 105.30, 109.30, dict(tin=("black", 12), speed=0.5)),
     ("clip", N13H, 3.50, 7.60, dict(tin=("black", 12), speed=0.6, wm=True, tele=dict(rpm=(11200, 12900), gear=6, thr=(1.0, 1.0), oil=(118, 120), water=(98, 99)))),
