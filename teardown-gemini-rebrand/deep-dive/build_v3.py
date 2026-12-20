@@ -189,43 +189,43 @@ TEL_RUN = dict(gear="N", oil=(96, 118), water=(84, 98))
 # tele: corner telemetry while the engine runs: rpm=(start, end) over the item, thr=(start, end)
 EDL = [
     # ---- opening: the race car is revealed in the garage (native BYTEFLARE livery), then it fires up. No racing.
-    ("clip", N03H, 0.00, 4.60, dict(tin=("black", 14), speed=0.4, wm="late", title=(3.0, 11.0))),
-    ("hold", N03H, 4.58, 3.0, dict(tin=("cut",), wm=True, hcaps=("BYTEFLARE RACING  01", "the race car: a 3.5-litre V12 behind the driver"))),
+    # ends at 2.75 s: from 3.0 s the front tyre shows tyre-maker-style sidewall lettering (verifier v3c)
+    ("clip", N03H, 0.00, 2.75, dict(tin=("black", 14), speed=0.4, wm="late", title=(1.8, 6.6))),
+    ("hold", N03H, 2.72, 3.0, dict(tin=("cut",), wm=True, hcaps=("BYTEFLARE RACING  01", "the race car: a 3.5-litre V12 behind the driver"))),
     ("clip", N13H, 0.00, 1.25, dict(tin=("cut",), speed=0.5, wm=True, tele=dict(rpm=(4200, 11800), gear="N", thr=(0.3, 1.0)))),
     # ---- chapter 1: the owner's original bodywork split (master v2), slowed, then a labelled hold on the V12
     ("card", V2, 0.0, 4.0, dict(tin=("black", 12), card=("01", "CHAPTER ONE", "THE", "TEARDOWN"))),
     ("clip", V2, 0.00, 6.50, dict(tin=("fade", 12), speed=0.5, caps=[(0.5, 2.5, "THE CHASSIS", "carbon fibre, red over black"), (3.0, 6.3, "BODYWORK", "the carbon skin lifts away")])),
     ("hold", V2, 6.50, 12.0, dict(tin=("cut",), labels=REVEAL_LABELS)),
     # split at the master's own hard cut (9.6 s) so the slow motion never blends across it
-    ("clip", V2, 6.50, 9.58, dict(tin=("cut",), speed=0.5)),
+    ("clip", V2, 6.50, 8.80, dict(tin=("cut",), speed=0.5)),   # flames rise from the trumpets after 8.9 s
     ("clip", V2, 9.62, 20.40, dict(tin=("cut",), speed=0.5, caps=[(10.6, 15.0, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")])),
     # ---- chapter 2: breathing
-    ("card", A, 11.2, 3.5, dict(tin=("black", 10), card=("02", "CHAPTER TWO", "HOW IT", "BREATHES"))),
-    ("clip", A, 10.95, 14.00, dict(tin=("fade", 10), speed=0.75, caps=[(11.2, 13.8, "INTAKE", "air rushes into the trumpets")])),
+    ("card", N05H, 2.0, 3.5, dict(tin=("black", 10), card=("02", "CHAPTER TWO", "HOW IT", "BREATHES"))),
+    # A 10.95-14 dropped: only ten trumpets (reads as a V10)
     ("clip", N05H, 0.30, 4.40, dict(tin=("fade", 10), speed=0.5, caps=[(0.6, 4.1, "INTAKE TRUMPET", "shaped to speed the air up; fuel sprays into the flow")])),
-    ("clip", A, 26.40, 28.60, dict(tin=("fade", 10), speed=0.6, caps=[(26.6, 28.4, "CAMSHAFTS", "four overhead cams open the valves")])),
+    # A 26.4-28.6 dropped: one cam across an eight-trumpet engine contradicts the caption
     # ---- chapter 3: fire
     ("card", C, 0.4, 3.5, dict(tin=("black", 10), card=("03", "CHAPTER THREE", "THE", "FIRE"))),
-    ("clip", N14H, 0.00, 3.50, dict(tin=("fade", 10), speed=0.5, caps=[(0.3, 3.3, "COMBUSTION", "the flame front drives the piston down")])),
-    ("clip", C, 0.00, 10.00, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(3800, 12400), thr=(0.25, 1.0), **TEL_RUN),
-                                  caps=[(1.0, 5.0, "FIRING", "every cylinder fires once every two turns")])),
+    ("clip", N14H, 0.00, 2.10, dict(tin=("fade", 10), speed=0.5, caps=[(0.3, 2.0, "COMBUSTION", "the flame front drives the piston down")])),
+    ("clip", C, 0.00, 4.10, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(3800, 12400), thr=(0.25, 1.0), **TEL_RUN),
+                                  caps=[(0.6, 4.0, "FIRING", "every cylinder fires once every two turns")])),
     # N14 from 5.0 s: Gemini engraved garbled lettering on the crank journal and a cursor appears: only the clean rod shot is used
-    ("clip", N14H, 3.60, 5.00, dict(tin=("fade", 10), speed=0.4, caps=[(3.7, 4.9, "CONNECTING ROD", "the push becomes a twist")])),
-    ("clip", C, 14.50, 18.00, dict(tin=("fade", 10), speed=0.6, wm=True, tele=dict(rpm=(12400, 12950), thr=(1.0, 1.0), **TEL_RUN),
-                                   caps=[(14.8, 17.7, "CRANKSHAFT", "it flexes under every firing")])),
+    ("clip", N14H, 3.60, 4.60, dict(tin=("fade", 10), speed=0.4, caps=[(3.7, 4.5, "CONNECTING ROD", "the push becomes a twist")])),
+    # C 14.5-18 dropped: headers below the cylinders, inline-six look
     # ---- chapter 4: drive
     ("card", C, 21.0, 3.5, dict(tin=("black", 10), card=("04", "CHAPTER FOUR", "THE", "DRIVE"))),
     ("clip", C, 20.00, 24.20, dict(tin=("fade", 10), speed=0.5, caps=[(20.4, 24.0, "CLUTCH AND GEARBOX", "seven forward gears")])),
-    ("clip", C, 25.80, 30.40, dict(tin=("fade", 12), speed=0.5, caps=[(26.2, 30.0, "DRIVESHAFTS", "power out to the rear wheels")])),
+    ("clip", C, 25.80, 29.90, dict(tin=("fade", 12), speed=0.5, caps=[(26.2, 29.7, "DRIVESHAFTS", "power out to the rear wheels")])),
     # ---- chapter 5: heat
     ("card", E_, 32.5, 3.5, dict(tin=("black", 10), card=("05", "CHAPTER FIVE", "THE", "HEAT"))),
     ("clip", E_, 31.90, 34.40, dict(tin=("fade", 10), speed=0.5, wm=True, tele=dict(rpm=(11800, 12300), thr=(0.9, 1.0), gear="N", oil=(112, 121), water=(96, 104)),
                                     caps=[(32.2, 34.2, "RADIATORS", "water and oil shed their heat to the air")])),
-    ("clip", J, 35.00, 41.00, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(12300, 12800), thr=(1.0, 1.0), gear="N", oil=(118, 121), water=(100, 102)),
-                                   caps=[(35.6, 40.4, "EXHAUST", "spent gas leaves at the speed of sound")])),
+    ("clip", J, 35.00, 36.25, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(12300, 12800), thr=(1.0, 1.0), gear="N", oil=(118, 121), water=(100, 102)),
+                                   caps=[(35.2, 36.15, "EXHAUST", "pipe lengths tuned to the pressure waves")])),
     # ---- back together, and out of the garage
     ("clip", V2, 105.30, 109.30, dict(tin=("black", 12), speed=0.5)),
-    ("clip", N13H, 2.40, 7.60, dict(tin=("black", 12), speed=0.6, wm=True, tele=dict(rpm=(11200, 12900), gear=6, thr=(1.0, 1.0), oil=(118, 120), water=(98, 99)))),
+    ("clip", N13H, 3.50, 7.60, dict(tin=("black", 12), speed=0.6, wm=True, tele=dict(rpm=(11200, 12900), gear=6, thr=(1.0, 1.0), oil=(118, 120), water=(98, 99)))),
     ("hold", N13H, 7.55, 6.0, dict(tin=("cut",), endcard=True)),
 ]
 
@@ -273,6 +273,8 @@ def clean_frame(fr, p, ts):
         fr = cv2.resize(fr[10:H - 10, 18:W - 18], (W, H), interpolation=cv2.INTER_LANCZOS4)
     if p in (N13, N13H) and ts < 3.0:
         fr = kill_tyre_text(fr, (820, 360, 1010, 640), gmax=130)
+    if p == V2 and (1.3 <= ts <= 3.2 or 106.0 <= ts <= 108.2):
+        fr = recolour_nose_badge(fr, ts)
     if p in (N13, N13H) and 3.2 <= ts <= 5.8:
         fr = soften_gantry(fr, ts)
     return fr
@@ -280,6 +282,24 @@ def clean_frame(fr, p, ts):
 # N13 track: the distant start gantry carries made-up sponsor banners; it drifts up out of frame between 3.5 and 5.8 s.
 # A soft depth-of-field blur on that band reads as focus fall-off, not as a patch.
 _gy = np.arange(H, dtype=np.float32)[:, None]; _gx = np.arange(W, dtype=np.float32)[None, :]
+def recolour_nose_badge(fr, ts):
+    """V2 nose tip carries a small yellow shield-like badge: turn only its yellow pixels to the nose red, inside a
+    small ellipse that follows the nose (positions measured at 2.0/2.5 s and 106.6/107.3 s). No blur, no patch."""
+    cx = 205 - 80 * (ts - 2.0) if ts < 50 else 160 + 64 * (ts - 106.6)
+    cx, cy = float(np.clip(cx, 120, 280)), 720.0
+    x0, x1, y0, y1 = int(cx - 70), int(cx + 70), int(cy - 45), int(cy + 45)
+    win = fr[y0:y1, x0:x1]
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    ell = np.clip(1.4 - (((xx - cx) / 60) ** 2 + ((yy - cy) / 36) ** 2), 0, 1)
+    yel = ((hsv[:, :, 0] >= 8) & (hsv[:, :, 0] <= 42) & (hsv[:, :, 1] > 40) & (hsv[:, :, 2] > 60)).astype(np.float32)
+    k = cv2.GaussianBlur(yel, (0, 0), 1.2) * ell
+    red = hsv.copy(); red[:, :, 0] = 177; red[:, :, 1] = np.maximum(hsv[:, :, 1], 170)
+    red[:, :, 2] = (hsv[:, :, 2] * 0.8).astype(np.uint8)
+    rb = cv2.cvtColor(red, cv2.COLOR_HSV2BGR).astype(np.float32)
+    win[:] = np.clip(win * (1 - k[:, :, None]) + rb * k[:, :, None], 0, 255).astype(np.uint8)
+    return fr
+
 def soften_gantry(fr, ts):
     yb = 320 - 205 * (ts - 4.0)            # lower edge of the banners (1080p), measured at 4.0 s and 5.0 s
     x0 = 860 - 320 * (ts - 4.0)            # left end of the banner run (wide enough to take in the left banner)
