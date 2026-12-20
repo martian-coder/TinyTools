@@ -122,12 +122,12 @@ def kill_yellow(fr, ts=99.0, xmax=760):
     fr[:, :xmax] = cv2.inpaint(fr[:, :xmax], m, 6, cv2.INPAINT_TELEA)
     return fr
 
-def kill_tyre_text(fr, xmax=430, box=None, gmax=255):
+def kill_tyre_text(fr, xmax=430, box=None, gmax=255, dk=55):
     """small light glyphs on dark rubber (tyre-maker-style sidewall text) -> inpaint.
     box=(x0,y0,x1,y1) limits the search (720p); gmax skips bright white livery lettering"""
     x0, y0, x1, y1 = box if box else (0, 0, xmax, fr.shape[0])
     sub = fr[y0:y1, x0:x1]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)
-    dark = cv2.blur((g < 55).astype(np.float32), (41, 41))
+    dark = cv2.blur((g < dk).astype(np.float32), (41, 41))
     sat = cv2.blur(cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32), (31, 31))
     med = cv2.medianBlur(g, 25).astype(np.int16)
     thr = 20 if gmax == 255 else 14
@@ -311,7 +311,7 @@ def lab_static(mod, parts, sel, caption, stats, graph):
         d.text((bx + 18, 36), t, font=font("Inter-SemiBold.otf", 22), fill=WH)
     d.text((40, 112), f"MODULE {mod + 1:02d} / 04   ·   {MODULES[mod]}   ·   12 CYLINDERS · 48 VALVES", font=font("mono:Regular", 20), fill=GREY)
     # left parts panel
-    d.rectangle([0, 152, 470, 414], fill=(10, 12, 14, 255))
+    d.rectangle([0, 152, 470, 414 if mod != 2 else 470], fill=(10, 12, 14, 255))
     track_text(d, (30, 172), "PARTS", font("Inter-SemiBold.otf", 20), GOLD, 4)
     for j, t in enumerate(parts):
         if j == sel: d.rectangle([24, 205 + j * 42, 28, 231 + j * 42], fill=RED)
@@ -418,7 +418,7 @@ EDL = [
     # ---- cold open: the race car on track
     ("clip", N13, 5.40, 7.00, dict(tin=("black", 10), wm=True, tele=True, speed=0.6)),   # side-on pass only, slow motion (head-on part had broken lettering)
     # ---- arrival: the garage, lights on; title card
-    ("clip", N18, 0.00, 12.50, dict(tin=("black", 12), wm="late", title=True)),
+    ("clip", N18, 2.30, 12.50, dict(tin=("black", 12), wm="late", title=True)),
     # ---- chapter 1 card, then master v2 kept whole
     ("card", V2, 0.0, 3.5, dict(tin=("fade", 12), big1080=True, card=("01", "CHAPTER ONE", "THE PROTOTYPE", "TEARDOWN"))),
     ("clip", V2, 0.00, 32.00, dict(tin=("fade", 12), big1080=True, caps=[
@@ -428,7 +428,7 @@ EDL = [
     ("clip", V2, 32.00, 40.50, dict(tin=("cut",), big1080=True, caps=[(33.6, 38.6, "VALVETRAIN", "48 valves, four camshafts")])),
     ("clip", N05, 0.30, 4.40, dict(tin=("cut",), lab="N05a")),
     ("clip", N05, 5.60, 10.00, dict(tin=("wipe", 9), lab="N05b", ptr=True)),
-    ("clip", V2, 40.50, 52.60, dict(tin=("cut",), big1080=True, caps=[(41.4, 46.4, "PISTONS", "twelve forged aluminium pistons")])),
+    ("clip", V2, 40.50, 52.60, dict(tin=("cut",), big1080=True, caps=[(41.4, 46.4, "PISTONS", "forged aluminium, driven by every firing")])),
     ("hold", V2, 52.60, 7.0, dict(tin=("cut",), big1080=True, math=True)),
     ("clip", V2, 52.60, 57.00, dict(tin=("cut",), big1080=True, caps=[(52.8, 56.8, "COMBUSTION", "1,300 firings every second")])),
     ("clip", N14, 0.00, 4.40, dict(tin=("fade", 8), lab="N14a")),
@@ -474,6 +474,7 @@ def frames_of(it, idx):
                 fr = kill_yellow(fr, ts_)
                 if 19.0 <= ts_ <= 31.0: fr = kill_tyre_text(fr)
                 if 3.0 <= ts_ <= 19.0: fr = kill_tyre_text(fr, box=(0, 250, 1280, 620), gmax=130)
+                if ts_ >= 15.0: fr = kill_tyre_text(fr, box=(150, 250, 520, 720), dk=100); fr = kill_tyre_text(fr, box=(1080, 300, 1280, 640))
             elif p == N18R: fr = kill_tyre_text(kill_yellow(fr))
             elif p == N13 and ts_ < 3.0: fr = kill_tyre_text(fr, box=(820, 360, 1010, 640), gmax=130)
             if o.get("crank"): fr = kill_engraving(fr)
