@@ -107,26 +107,26 @@ def lower_third(title, sub, x=96):
     track_text(d, (x + 26, y + 14), title, ft, WH, 4); d.text((x + 26, y + 60), sub, font=fs, fill=(196, 198, 202))
     return np.array(L)
 
-def title_card(kick, l1, l2, spec, mono, tag=True, big=None):
+def title_card(kick, l1, l2, spec, mono, tag=True, big=None, yo=0):
     L = new_layer(); d = ImageDraw.Draw(L)
-    for i in range(460):  # bottom shade for legibility
+    for i in (range(460) if yo == 0 else ()):  # bottom shade for legibility
         d.line([(0, H - 1 - i), (W, H - 1 - i)], fill=(0, 0, 0, int(200 * (1 - i / 460) ** 1.6)))
     # left-side scrim behind the text block so it reads over the busy car
     xs_ = np.clip(1 - np.arange(W) / 1250.0, 0, 1) ** 1.4
-    ys_ = np.clip(1 - np.abs(np.arange(H) - 700) / 420.0, 0, 1) ** 0.8
+    ys_ = np.clip(1 - np.abs(np.arange(H) - (700 + yo)) / 420.0, 0, 1) ** 0.8
     sa = (xs_[None, :] * ys_[:, None] * 170).astype(np.uint8)
     arr = np.array(L); arr[..., 3] = np.maximum(arr[..., 3], sa); L = Image.fromarray(arr); d = ImageDraw.Draw(L)
     x0 = 120
     if big:
-        track_text(d, (x0 - 8, 520), big, font("InterDisplay-Black.otf", 220), RED, 0)
+        track_text(d, (x0 - 8, 520 + yo), big, font("InterDisplay-Black.otf", 220), RED, 0)
         x0 = 120 + text_w(d, big, font("InterDisplay-Black.otf", 220), 0) + 40
-    track_text(d, (x0, 600), kick, font("Inter-SemiBold.otf", 26), GOLD, 5)
+    track_text(d, (x0, 600 + yo), kick, font("Inter-SemiBold.otf", 26), GOLD, 5)
     T = font("InterDisplay-Black.otf", 118)
-    track_text(d, (x0 - 4, 640), l1, T, WH, -1)
-    track_text(d, (x0 - 4, 762), l2, T, GOLD, -1)
-    track_text(d, (x0, 912), spec, font("Inter-SemiBold.otf", 26), WH, 4)
-    d.rectangle([x0, 960, x0 + 760, 962], fill=RED)
-    d.text((x0, 978), mono, font=font("mono:Regular", 22), fill=GREY)
+    track_text(d, (x0 - 4, 640 + yo), l1, T, WH, -1)
+    track_text(d, (x0 - 4, 762 + yo), l2, T, GOLD, -1)
+    track_text(d, (x0, 912 + yo), spec, font("Inter-SemiBold.otf", 26 if yo == 0 else 21), WH, 4 if yo == 0 else 2)
+    d.rectangle([x0, 960 + yo, x0 + (760 if yo == 0 else 620), 962 + yo], fill=RED)
+    d.text((x0, 978 + yo), mono, font=font("mono:Regular", 22), fill=GREY)
     if tag:
         f = font("Inter-SemiBold.otf", 22); t = "ENGINEERING SPECIAL"; tw = text_w(d, t, f, 5)
         d.rectangle([W - 120 - tw - 36, 64, W - 120, 108], outline=WH + (230,), width=2)
@@ -177,8 +177,10 @@ D = SP + "/clean/"
 N03, N13 = D + "N03_s.mp4", D + "N13.mp4"
 A, C, E_, J = CL + "A.mp4", CL + "C.mp4", CL + "E.mp4", CL + "J.mp4"
 N05H, N14H = SP + "/hd/N05_hd.mp4", SP + "/hd/N14_hd.mp4"
-HD_SRC.update([V2, N05H, N14H])
-AUDIO_OF = {N05H: D + "N05_s.mp4", N14H: D + "N14_s.mp4"}
+N03H, N13H = SP + "/hd/N03_hd.mp4", SP + "/hd/N13_hd.mp4"     # opening and ending, Real-ESRGAN upscales of N03 0-4.75 / N13 0-7.75
+HD_SRC.update([V2, N05H, N14H, N03H, N13H])
+AUDIO_OF = {N05H: D + "N05_s.mp4", N14H: D + "N14_s.mp4", N03H: N03, N13H: N13}
+LAB_HD = {N05H, N14H}
 TEL_RUN = dict(gear="N", oil=(96, 118), water=(84, 98))
 
 # ---------------------------------------------------------------- edit decision list
@@ -187,21 +189,21 @@ TEL_RUN = dict(gear="N", oil=(96, 118), water=(84, 98))
 # tele: corner telemetry while the engine runs: rpm=(start, end) over the item, thr=(start, end)
 EDL = [
     # ---- opening: the race car is revealed in the garage (native BYTEFLARE livery), then it fires up. No racing.
-    ("clip", N03, 0.00, 4.60, dict(tin=("black", 14), speed=0.4, wm="late", title=(3.0, 11.0))),
-    ("hold", N03, 4.58, 5.0, dict(tin=("cut",), wm=True, hcaps=("BYTEFLARE RACING  01", "the race car: a 3.5-litre V12 behind the driver"))),
-    ("clip", N13, 0.00, 1.25, dict(tin=("cut",), speed=0.5, wm=True, tele=dict(rpm=(4200, 11800), gear="N", thr=(0.3, 1.0)))),
+    ("clip", N03H, 0.00, 4.60, dict(tin=("black", 14), speed=0.4, wm="late", title=(3.0, 11.0))),
+    ("hold", N03H, 4.58, 3.0, dict(tin=("cut",), wm=True, hcaps=("BYTEFLARE RACING  01", "the race car: a 3.5-litre V12 behind the driver"))),
+    ("clip", N13H, 0.00, 1.25, dict(tin=("cut",), speed=0.5, wm=True, tele=dict(rpm=(4200, 11800), gear="N", thr=(0.3, 1.0)))),
     # ---- chapter 1: the owner's original bodywork split (master v2), slowed, then a labelled hold on the V12
     ("card", V2, 0.0, 4.0, dict(tin=("black", 12), card=("01", "CHAPTER ONE", "THE", "TEARDOWN"))),
     ("clip", V2, 0.00, 6.50, dict(tin=("fade", 12), speed=0.5, caps=[(0.5, 2.5, "THE CHASSIS", "carbon fibre, red over black"), (3.0, 6.3, "BODYWORK", "the carbon skin lifts away")])),
     ("hold", V2, 6.50, 12.0, dict(tin=("cut",), labels=REVEAL_LABELS)),
-    ("clip", V2, 6.50, 20.40, dict(tin=("cut",), speed=0.5, caps=[(10.6, 15.0, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")])),
+    # split at the master's own hard cut (9.6 s) so the slow motion never blends across it
+    ("clip", V2, 6.50, 9.58, dict(tin=("cut",), speed=0.5)),
+    ("clip", V2, 9.62, 20.40, dict(tin=("cut",), speed=0.5, caps=[(10.6, 15.0, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")])),
     # ---- chapter 2: breathing
     ("card", A, 11.2, 3.5, dict(tin=("black", 10), card=("02", "CHAPTER TWO", "HOW IT", "BREATHES"))),
     ("clip", A, 10.95, 14.00, dict(tin=("fade", 10), speed=0.75, caps=[(11.2, 13.8, "INTAKE", "air rushes into the trumpets")])),
-    ("clip", A, 18.50, 20.50, dict(tin=("cut",), speed=0.75)),
     ("clip", N05H, 0.30, 4.40, dict(tin=("fade", 10), speed=0.5, caps=[(0.6, 4.1, "INTAKE TRUMPET", "shaped to speed the air up; fuel sprays into the flow")])),
-    ("clip", A, 20.50, 25.30, dict(tin=("fade", 10), speed=0.5, caps=[(21.0, 24.8, "CYLINDER HEADS", "one on each bank of the V")])),
-    ("clip", A, 26.00, 31.50, dict(tin=("fade", 10), speed=0.5, caps=[(26.5, 31.0, "CAMSHAFTS", "four overhead cams open the valves")])),
+    ("clip", A, 26.40, 28.60, dict(tin=("fade", 10), speed=0.6, caps=[(26.6, 28.4, "CAMSHAFTS", "four overhead cams open the valves")])),
     # ---- chapter 3: fire
     ("card", C, 0.4, 3.5, dict(tin=("black", 10), card=("03", "CHAPTER THREE", "THE", "FIRE"))),
     ("clip", N14H, 0.00, 3.50, dict(tin=("fade", 10), speed=0.5, caps=[(0.3, 3.3, "COMBUSTION", "the flame front drives the piston down")])),
@@ -209,22 +211,22 @@ EDL = [
                                   caps=[(1.0, 5.0, "FIRING", "every cylinder fires once every two turns")])),
     # N14 from 5.0 s: Gemini engraved garbled lettering on the crank journal and a cursor appears: only the clean rod shot is used
     ("clip", N14H, 3.60, 5.00, dict(tin=("fade", 10), speed=0.4, caps=[(3.7, 4.9, "CONNECTING ROD", "the push becomes a twist")])),
-    ("clip", C, 13.00, 20.00, dict(tin=("fade", 10), speed=0.5, wm=True, tele=dict(rpm=(12400, 12950), thr=(1.0, 1.0), **TEL_RUN),
-                                   caps=[(14.0, 19.0, "CRANKSHAFT", "it flexes under every firing")])),
+    ("clip", C, 14.50, 18.00, dict(tin=("fade", 10), speed=0.6, wm=True, tele=dict(rpm=(12400, 12950), thr=(1.0, 1.0), **TEL_RUN),
+                                   caps=[(14.8, 17.7, "CRANKSHAFT", "it flexes under every firing")])),
     # ---- chapter 4: drive
     ("card", C, 21.0, 3.5, dict(tin=("black", 10), card=("04", "CHAPTER FOUR", "THE", "DRIVE"))),
     ("clip", C, 20.00, 24.20, dict(tin=("fade", 10), speed=0.5, caps=[(20.4, 24.0, "CLUTCH AND GEARBOX", "seven forward gears")])),
     ("clip", C, 25.80, 30.40, dict(tin=("fade", 12), speed=0.5, caps=[(26.2, 30.0, "DRIVESHAFTS", "power out to the rear wheels")])),
     # ---- chapter 5: heat
     ("card", E_, 32.5, 3.5, dict(tin=("black", 10), card=("05", "CHAPTER FIVE", "THE", "HEAT"))),
-    ("clip", E_, 31.90, 36.00, dict(tin=("fade", 10), speed=0.5, wm=True, tele=dict(rpm=(11800, 12300), thr=(0.9, 1.0), gear="N", oil=(112, 121), water=(96, 104)),
-                                    caps=[(32.3, 35.8, "RADIATORS", "water and oil shed their heat to the air")])),
+    ("clip", E_, 31.90, 34.40, dict(tin=("fade", 10), speed=0.5, wm=True, tele=dict(rpm=(11800, 12300), thr=(0.9, 1.0), gear="N", oil=(112, 121), water=(96, 104)),
+                                    caps=[(32.2, 34.2, "RADIATORS", "water and oil shed their heat to the air")])),
     ("clip", J, 35.00, 41.00, dict(tin=("fade", 10), speed=0.75, wm=True, tele=dict(rpm=(12300, 12800), thr=(1.0, 1.0), gear="N", oil=(118, 121), water=(100, 102)),
                                    caps=[(35.6, 40.4, "EXHAUST", "spent gas leaves at the speed of sound")])),
     # ---- back together, and out of the garage
     ("clip", V2, 105.30, 109.30, dict(tin=("black", 12), speed=0.5)),
-    ("clip", N13, 2.40, 7.60, dict(tin=("black", 12), speed=0.6, wm=True, tele=dict(rpm=(11200, 12900), gear=6, thr=(1.0, 1.0), oil=(118, 120), water=(98, 99)))),
-    ("hold", N13, 7.55, 6.0, dict(tin=("cut",), endcard=True)),
+    ("clip", N13H, 2.40, 7.60, dict(tin=("black", 12), speed=0.6, wm=True, tele=dict(rpm=(11200, 12900), gear=6, thr=(1.0, 1.0), oil=(118, 120), water=(98, 99)))),
+    ("hold", N13H, 7.55, 6.0, dict(tin=("cut",), endcard=True)),
 ]
 
 
@@ -267,11 +269,11 @@ def n03_box(ts):
             u = (ts - ta) / (tb - ta); return tuple(a_ + (b_ - a_) * u for a_, b_ in zip(ba, bb))
     return k[-1][1]
 def clean_frame(fr, p, ts):
-    if p in AUDIO_OF:   # cropped lab close-ups: trim the last pixels of Gemini's panel border at the edges
+    if p in LAB_HD:   # cropped lab close-ups: trim the last pixels of Gemini's panel border at the edges
         fr = cv2.resize(fr[10:H - 10, 18:W - 18], (W, H), interpolation=cv2.INTER_LANCZOS4)
-    if p == N13 and ts < 3.0:
+    if p in (N13, N13H) and ts < 3.0:
         fr = kill_tyre_text(fr, (820, 360, 1010, 640), gmax=130)
-    if p == N13 and 3.2 <= ts <= 5.8:
+    if p in (N13, N13H) and 3.2 <= ts <= 5.8:
         fr = soften_gantry(fr, ts)
     return fr
 
@@ -280,7 +282,7 @@ def clean_frame(fr, p, ts):
 _gy = np.arange(H, dtype=np.float32)[:, None]; _gx = np.arange(W, dtype=np.float32)[None, :]
 def soften_gantry(fr, ts):
     yb = 320 - 205 * (ts - 4.0)            # lower edge of the banners (1080p), measured at 4.0 s and 5.0 s
-    x0 = 980 - 260 * (ts - 4.0)            # left end of the banner run
+    x0 = 860 - 320 * (ts - 4.0)            # left end of the banner run (wide enough to take in the left banner)
     m = np.clip((yb + 30 - _gy) / 40, 0, 1) * np.clip((_gx - x0) / 90, 0, 1)
     m *= min(1.0, (ts - 3.2) / 0.3) * min(1.0, (5.8 - ts) / 0.3)
     if m.max() <= 0: return fr
@@ -350,7 +352,7 @@ def decorate(fr, it, j, n):
         t0, t1 = o["title"]
         if "title" not in caps_cache:
             caps_cache["title"] = title_card("BYTEFLARE RACING  |  TECHNICAL DOCUMENTARY", "INSIDE THE", "V12",
-                                             "3.5L V12  •  13,000 RPM  •  820 HP  •  100% DISASSEMBLED", "UNIT: V12-3500 // CHASSIS: 01")
+                                             "3.5L V12  •  13,000 RPM  •  820 HP  •  100% DISASSEMBLED", "UNIT: V12-3500 // CHASSIS: 01", yo=-430)
         blend_rgba(fr, caps_cache["title"], ease((t - t0) / 0.9) * ease((t1 - t) / 0.9))
     if o.get("card"):
         num, kick, l1, l2 = o["card"]; ck = ("card", num)
@@ -495,10 +497,10 @@ def build_audio(starts, total_frames):
             # even out clip levels: quiet generator audio is lifted (bounded), loud clips trimmed
             rms = float(np.sqrt(np.mean(x ** 2)) + 1e-6)
             g *= float(np.clip(0.06 / rms, 0.5, 3.2))
-            if p == N13 and a < 3.0:   # burnout into the ending: ease in, don't jump
+            if p in (N13, N13H) and a < 3.0:   # burnout into the ending: ease in, don't jump
                 fi = int(0.6 * SR); x[:fi] *= np.linspace(0, 1, fi)[:, None] ** 2; g *= 0.75
             place(x, t_out - PAD, g)
-            if p in AUDIO_OF: place(whoosh(0.9, 0.45), t_out - 0.35)
+            if p in LAB_HD: place(whoosh(0.9, 0.45), t_out - 0.35)
             if o.get("title"): place(drone(9.0, 49), t_out + 0.6, 0.9); place(sub_hit(2.0, 41), t_out + 1.15, 0.8)
         elif k == "hold":
             if o.get("endcard"):

@@ -64,8 +64,10 @@ def hud(rpm, gear=None, oil=None, water=None, thr=None, a=1.0, label="ENGINE LIV
     if gear is not None:
         g = str(gear); fg = font("InterDisplay-Black.otf", 34)
         d.text((cx - d.textlength(g, font=fg) / 2, cy + 36), g, font=fg, fill=GOLD + (A(255),))
-    d.text((cx + r + 30, cy + 46), label, font=font("Inter-SemiBold.otf", 16), fill=RED + (A(255),))
-    d.ellipse([cx + r + 14, cy + 52, cx + r + 22, cy + 60], fill=RED + (A(255),))
+    fl_ = font("Inter-SemiBold.otf", 16); lw_ = d.textlength(label, font=fl_)
+    lx_, ly_ = cx - (lw_ + 16) / 2, cy - r - 44          # above the dial, clear of the lower-third captions
+    d.ellipse([lx_, ly_ + 6, lx_ + 8, ly_ + 14], fill=RED + (A(255),))
+    d.text((lx_ + 16, ly_), label, font=fl_, fill=RED + (A(255),))
     # ---------------- bottom-right: temps + throttle
     if oil is not None or water is not None or thr is not None:
         x1 = W - 70; y = 880
