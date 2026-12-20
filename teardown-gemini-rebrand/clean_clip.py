@@ -183,7 +183,7 @@ def track(ref_t, box, t0, t1, name):
     F0, F1 = max(0, int(round(t0 * FPS))), min(N - 1, int(round(t1 * FPS)))
     OLD = np.float32([[dx0, dy0], [dx1, dy0], [dx1, dy1], [dx0, dy1]])
     PADT = 6
-    tx0, ty0, tx1, ty1 = int(dx0) - PADT, int(dy0) - PADT, int(dx1) + PADT, int(dy1) + PADT
+    tx0, ty0, tx1, ty1 = max(0, int(dx0) - PADT), max(0, int(dy0) - PADT), min(W, int(dx1) + PADT), min(H, int(dy1) + PADT)
     TPL = orig_gray[REF][ty0:ty1, tx0:tx1].astype(np.float32)
     SCALES = np.linspace(0.6, 1.6, 41)
     rc = ((tx0 + tx1) / 2, (ty0 + ty1) / 2)
