@@ -1,0 +1,258 @@
+{
+ "total_s": 178.58333333333334,
+ "items": [
+  {
+   "i": 0,
+   "kind": "clip",
+   "src": "N13.mp4",
+   "t0": 5.4,
+   "t1": 7.0,
+   "start": 0.0,
+   "frames": 64,
+   "tin": [
+    "black",
+    10
+   ]
+  },
+  {
+   "i": 1,
+   "kind": "clip",
+   "src": "N18.mp4",
+   "t0": 0.0,
+   "t1": 12.5,
+   "start": 2.67,
+   "frames": 300,
+   "tin": [
+    "black",
+    12
+   ]
+  },
+  {
+   "i": 2,
+   "kind": "card",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 0.0,
+   "t1": 3.5,
+   "start": 14.67,
+   "frames": 84,
+   "tin": [
+    "fade",
+    12
+   ]
+  },
+  {
+   "i": 3,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 0.0,
+   "t1": 32.0,
+   "start": 17.67,
+   "frames": 768,
+   "tin": [
+    "fade",
+    12
+   ]
+  },
+  {
+   "i": 4,
+   "kind": "hold",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 32.0,
+   "t1": 8.0,
+   "start": 49.67,
+   "frames": 192,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 5,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 32.0,
+   "t1": 40.5,
+   "start": 57.67,
+   "frames": 204,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 6,
+   "kind": "clip",
+   "src": "N05.mp4",
+   "t0": 0.3,
+   "t1": 4.4,
+   "start": 66.17,
+   "frames": 98,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 7,
+   "kind": "clip",
+   "src": "N05.mp4",
+   "t0": 5.6,
+   "t1": 10.0,
+   "start": 69.88,
+   "frames": 106,
+   "tin": [
+    "wipe",
+    9
+   ]
+  },
+  {
+   "i": 8,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 40.5,
+   "t1": 52.6,
+   "start": 74.29,
+   "frames": 290,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 9,
+   "kind": "hold",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 52.6,
+   "t1": 7.0,
+   "start": 86.38,
+   "frames": 168,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 10,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 52.6,
+   "t1": 57.0,
+   "start": 93.38,
+   "frames": 106,
+   "tin": [
+    "cut"
+   ]
+  },
+  {
+   "i": 11,
+   "kind": "clip",
+   "src": "N14.mp4",
+   "t0": 0.0,
+   "t1": 4.4,
+   "start": 97.46,
+   "frames": 106,
+   "tin": [
+    "fade",
+    8
+   ]
+  },
+  {
+   "i": 12,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 57.6,
+   "t1": 105.3,
+   "start": 101.46,
+   "frames": 1145,
+   "tin": [
+    "fade",
+    10
+   ]
+  },
+  {
+   "i": 13,
+   "kind": "clip",
+   "src": "N16.mp4",
+   "t0": 0.3,
+   "t1": 4.4,
+   "start": 149.17,
+   "frames": 98,
+   "tin": [
+    "black",
+    10
+   ]
+  },
+  {
+   "i": 14,
+   "kind": "clip",
+   "src": "N16.mp4",
+   "t0": 5.6,
+   "t1": 10.0,
+   "start": 152.88,
+   "frames": 106,
+   "tin": [
+    "wipe",
+    9
+   ]
+  },
+  {
+   "i": 15,
+   "kind": "clip",
+   "src": "byteflare-v12-teardown-master-v2.mp4",
+   "t0": 105.4,
+   "t1": 109.3,
+   "start": 157.29,
+   "frames": 94,
+   "tin": [
+    "black",
+    10
+   ]
+  },
+  {
+   "i": 16,
+   "kind": "card",
+   "src": "N18.mp4",
+   "t0": 12.5,
+   "t1": 3.5,
+   "start": 161.21,
+   "frames": 84,
+   "tin": [
+    "black",
+    12
+   ]
+  },
+  {
+   "i": 17,
+   "kind": "clip",
+   "src": "N18.mp4",
+   "t0": 15.6,
+   "t1": 20.5,
+   "start": 164.21,
+   "frames": 157,
+   "tin": [
+    "fade",
+    12
+   ]
+  },
+  {
+   "i": 18,
+   "kind": "clip",
+   "src": "N13.mp4",
+   "t0": 0.0,
+   "t1": 2.35,
+   "start": 170.75,
+   "frames": 56,
+   "tin": [
+    "black",
+    10
+   ]
+  },
+  {
+   "i": 19,
+   "kind": "hold",
+   "src": "N13.mp4",
+   "t0": 2.3,
+   "t1": 5.5,
+   "start": 173.08,
+   "frames": 132,
+   "tin": [
+    "cut"
+   ]
+  }
+ ]
+}

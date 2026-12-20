@@ -23,6 +23,9 @@ ap.add_argument("out")
 ap.add_argument("--decal", nargs=7, type=float)
 ap.add_argument("--erase", nargs=7, type=float, action="append", help="REF_T X0 Y0 X1 Y1 T_START T_END of a badge to paint out")
 ap.add_argument("--preview", nargs=2)
+ap.add_argument("--decal-text", default="BYTEFLARE")
+ap.add_argument("--no-spark", action="store_true", help="skip the sparkle fill (for a second pass on an already-clean clip)")
+ap.add_argument("--decal-plain", action="store_true", help="plain white BYTEFLARE wordmark filling the box (no red underline), e.g. on a rear wing")
 args = ap.parse_args()
 FONT = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
 RED = (227, 23, 44)
@@ -49,8 +52,13 @@ sub = med[sy0:sy1, sx0:sx1]
 thr = np.median(sub) + 0.45 * (sub.max() - np.median(sub))
 core = np.zeros_like(med, np.uint8)
 core[sy0:sy1, sx0:sx1] = (sub > thr)
+# the mark has a grey drop shadow offset down-right that is dimmer than the threshold: cover it too
+sh = max(1, int(round(W / 1280)))
+core_s = core.copy()
+for k in range(1, 8):
+    core_s[k * sh:, k * sh:] |= core[:-k * sh, :-k * sh]
 hole = np.zeros((H, W), np.uint8)
-hole[y0:y0 + ch, x0:x0 + cw] = cv2.dilate(core, np.ones((7, 7), np.uint8))
+hole[y0:y0 + ch, x0:x0 + cw] = cv2.dilate(core_s, np.ones((7, 7), np.uint8))
 ys, xs = np.where(hole > 0)
 M = 70  # margin of the work box around the hole
 BX0, BY0, BX1, BY1 = max(0, xs.min() - M), max(0, ys.min() - M), min(W, xs.max() + M + 1), min(H, ys.max() + M + 1)
@@ -268,8 +276,22 @@ def paint_out(img, Ai, OLD, v, grow=5):
     x_, y_ = max(0, x_ - 20), max(0, y_ - 20)
     sl = (slice(y_, y_ + h_ + 40), slice(x_, x_ + w_ + 40))
     clean = img.copy()
-    clean[sl] = cv2.inpaint(img[sl], m[sl], 9, cv2.INPAINT_TELEA)
-    soft = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.5)[..., None] * v
+    # paint out only the lettering inside the box (pixels that stand out from the smoothed local
+    # surface), so bodywork shading survives and there is no blurry rectangle
+    g = cv2.cvtColor(img[sl], cv2.COLOR_BGR2GRAY).astype(np.int16)
+    bg = cv2.medianBlur(g.astype(np.uint8), 21).astype(np.int16)
+    glyph = ((np.abs(g - bg) > 16) & (m[sl] > 0)).astype(np.uint8) * 255
+    if glyph.sum() == 0:
+        glyph = m[sl].copy()
+    glyph = cv2.dilate(glyph, np.ones((5, 5), np.uint8)) & cv2.dilate(m[sl], np.ones((9, 9), np.uint8))
+    filled = cv2.inpaint(img[sl], glyph, 5, cv2.INPAINT_TELEA).astype(np.float32)
+    # put back fine grain so the fill isn't plastic
+    rng = np.random.default_rng(len(erasers) * 7919 + int(q[0, 0]))
+    filled += rng.normal(0, 2.2, filled.shape[:2])[..., None] * (glyph[..., None] > 0)
+    clean[sl] = np.clip(filled, 0, 255).astype(np.uint8)
+    m = np.zeros((H, W), np.uint8)
+    m[sl] = glyph
+    soft = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.2)[..., None] * v
     return clean, m, soft
 
 
@@ -298,11 +320,13 @@ if args.decal:
     S = 4
     dw = (dx1 - dx0) * 1.2
     dh = dw * 30 / 112
+    if args.decal_plain:
+        dw, dh = (dx1 - dx0) * 1.02, (dy1 - dy0) * 1.0
     aw, ah = int(round(dw * S)), int(round(dh * S))
     art = Image.new("RGBA", (aw, ah), (0, 0, 0, 0))
     d = ImageDraw.Draw(art)
     f = ImageFont.truetype(FONT, int(ah * 17 / 30))
-    word, trk = "BYTEFLARE", ah * 1.2 / 30
+    word, trk = args.decal_text, ah * 1.2 / 30
     ws = [f.getbbox(c)[2] for c in word]
     tw = sum(ws) + trk * (len(word) - 1)
     x = (aw - tw) / 2
@@ -310,7 +334,19 @@ if args.decal:
         d.text((x, ah / 30), c, font=f, fill=(238, 238, 238, 255))
         x += w_ + trk
     u = ah / 30
-    d.polygon([(8 * u, 23 * u), (aw - 14 * u, 23 * u), (aw - 18 * u, 26.5 * u), (4 * u, 26.5 * u)], fill=RED + (255,))
+    if args.decal_plain:
+        # heavy wordmark at full height, squeezed to the box width (reads like the reference livery)
+        f = ImageFont.truetype(FONT, int(ah * 1.15))
+        bb = f.getbbox(word); trk = int(ah * 0.06)
+        ws = [f.getbbox(c)[2] - f.getbbox(c)[0] for c in word]
+        tw = sum(ws) + trk * (len(word) - 1)
+        tmp = Image.new("RGBA", (tw + 8, ah), (0, 0, 0, 0)); dt = ImageDraw.Draw(tmp)
+        hb = f.getbbox("B"); y = (ah - (hb[3] - hb[1])) / 2 - hb[1]; x = 4
+        for c, w_ in zip(word, ws):
+            dt.text((x - f.getbbox(c)[0], y), c, font=f, fill=(240, 240, 240, 255)); x += w_ + trk
+        art = tmp.resize((aw, ah), Image.LANCZOS)
+    else:
+      d.polygon([(8 * u, 23 * u), (aw - 14 * u, 23 * u), (aw - 18 * u, 26.5 * u), (4 * u, 26.5 * u)], fill=RED + (255,))
     art = np.array(art)
     cx, cy = (dx0 + dx1) / 2, (dy0 + dy1) / 2 + 1
     P = np.float32([[1 / S, 0, cx - dw / 2], [0, 1 / S, cy - dh / 2]])
@@ -356,7 +392,8 @@ if args.decal:
 
 
 def process(i):
-    unspark(i)
+    if not args.no_spark:
+        unspark(i)
     erase_all(i)
     if dec:
         dec(i)

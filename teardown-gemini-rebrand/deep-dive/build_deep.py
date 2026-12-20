@@ -49,22 +49,30 @@ def blend_rgba(frame, layer, a=1.0):
 def new_layer(): return Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
 wm_img = np.array(Image.open(WM).convert("RGBA"))
+_wh, _ww = wm_img.shape[:2]
+_yy, _xx = np.mgrid[0:_wh + 80, 0:_ww + 120].astype(np.float32)
+wm_scrim = np.clip(1 - (((_xx - (_ww + 120) / 2) / ((_ww + 120) / 2)) ** 2 + ((_yy - (_wh + 80) / 2) / ((_wh + 80) / 2)) ** 2), 0, 1) ** 1.2 * 0.42
 def put_wm(frame, a=1.0):
     h, w = wm_img.shape[:2]; x, y = W - w - 48, 40
+    # soft dark scrim so the mark reads cleanly over the car's own livery lettering
+    sc = frame[y - 40:y + h + 40, x - 60:x + w + 60]
+    k = wm_scrim[:sc.shape[0], :sc.shape[1], None] * a
+    sc[:] = (sc * (1 - k)).astype(np.uint8)
     sub = frame[y:y + h, x:x + w]
     al = wm_img[:, :, 3:4].astype(np.float32) / 255.0 * a
     sub[:] = (sub * (1 - al) + wm_img[:, :, 2::-1] * al).astype(np.uint8)
 
 # ---------------------------------------------------------------- decoding
-def decode(path, t0, dur, size=None, reverse=False):
+def decode(path, t0, dur, size=None, reverse=False, speed=1.0):
     vf = []
     if reverse: vf.append("reverse")
+    if speed != 1.0: vf.append(f"minterpolate=fps={FPS / speed:.3f}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,setpts=PTS/{speed}")
     args = ["ffmpeg", "-v", "error", "-ss", f"{t0:.4f}", "-t", f"{dur:.4f}", "-i", path]
     if vf: args += ["-vf", ",".join(vf)]
     sw, sh = size
     args += ["-r", str(FPS), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     p = subprocess.Popen(args, stdout=subprocess.PIPE, bufsize=10 ** 8)
-    n = int(round(dur * FPS)); k = 0; last = None
+    n = int(round(dur / speed * FPS)); k = 0; last = None
     while k < n:
         b = p.stdout.read(sw * sh * 3)
         if len(b) < sw * sh * 3: break
@@ -114,12 +122,17 @@ def kill_yellow(fr, ts=99.0, xmax=760):
     fr[:, :xmax] = cv2.inpaint(fr[:, :xmax], m, 6, cv2.INPAINT_TELEA)
     return fr
 
-def kill_tyre_text(fr, xmax=430):
-    """small light glyphs on dark rubber (tyre-maker-style sidewall text) in the left part of the frame -> inpaint"""
-    sub = fr[:, :xmax]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)
+def kill_tyre_text(fr, xmax=430, box=None, gmax=255):
+    """small light glyphs on dark rubber (tyre-maker-style sidewall text) -> inpaint.
+    box=(x0,y0,x1,y1) limits the search (720p); gmax skips bright white livery lettering"""
+    x0, y0, x1, y1 = box if box else (0, 0, xmax, fr.shape[0])
+    sub = fr[y0:y1, x0:x1]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)
     dark = cv2.blur((g < 55).astype(np.float32), (41, 41))
+    sat = cv2.blur(cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32), (31, 31))
     med = cv2.medianBlur(g, 25).astype(np.int16)
-    bright = (((g.astype(np.int16) - med) > 20) & (g > 45) & (dark > 0.5)).astype(np.uint8) * 255
+    thr = 20 if gmax == 255 else 14
+    # rubber is dark and grey: skip red bodywork (saturated) so livery lettering is never touched
+    bright = (((g.astype(np.int16) - med) > thr) & (g > 40) & (g < gmax) & (dark > 0.5) & (sat < 70)).astype(np.uint8) * 255
     n, lab, st, _ = cv2.connectedComponentsWithStats(bright)
     m = np.zeros_like(bright)
     for i in range(1, n):
@@ -127,7 +140,51 @@ def kill_tyre_text(fr, xmax=430):
         if a <= 260 and max(w, h) <= 40: m[lab == i] = 255
     if m.sum() < 255 * 8: return fr
     m = cv2.dilate(m, np.ones((5, 5), np.uint8))
-    fr[:, :xmax] = cv2.inpaint(sub, m, 4, cv2.INPAINT_TELEA)
+    fr[y0:y1, x0:x1] = cv2.inpaint(sub, m, 4, cv2.INPAINT_TELEA)
+    return fr
+
+def unbake_wm(fr):
+    """paint out the BYTEFLARE watermark burnt into the v2 master (same art, same place)"""
+    h, w = wm_img.shape[:2]; x, y = W - w - 48, 40
+    m = np.zeros((H, W), np.uint8)
+    m[y:y + h, x:x + w] = (wm_img[:, :, 3] > 20).astype(np.uint8) * 255
+    m = cv2.dilate(m, np.ones((5, 5), np.uint8))
+    return cv2.inpaint(fr, m, 5, cv2.INPAINT_TELEA)
+
+def kill_engraving(fr):
+    """N14b: fake engraved AI lettering on the bright crank journal (720p). The journal lies roughly
+    horizontal, so its shading is nearly constant along each row: a horizontal open/close gives the
+    clean surface, and small thin deviations (letters) are replaced by it"""
+    x0, y0, x1, y1 = 290, 240, 630, 500
+    sub = fr[y0:y1, x0:x1]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)
+    k = np.ones((1, 27), np.uint8)
+    bgc = cv2.morphologyEx(cv2.morphologyEx(sub, cv2.MORPH_CLOSE, k), cv2.MORPH_OPEN, k)
+    bgo = cv2.morphologyEx(cv2.morphologyEx(sub, cv2.MORPH_OPEN, k), cv2.MORPH_CLOSE, k)
+    bg = ((bgc.astype(np.uint16) + bgo) // 2).astype(np.uint8)
+    gb = cv2.cvtColor(bg, cv2.COLOR_BGR2GRAY)
+    dev = (np.abs(g.astype(np.int16) - gb.astype(np.int16)) > 12) & (gb > 85)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(dev.astype(np.uint8))
+    m = np.zeros(g.shape, np.uint8)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a <= 400 and h <= 18 and w <= 90: m[lab == i] = 255
+    if m.sum() < 255 * 6: return fr
+    m = cv2.dilate(m, np.ones((3, 5), np.uint8))
+    soft = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.0)[..., None]
+    fill = cv2.GaussianBlur(bg, (0, 0), 0.8).astype(np.float32)
+    fr[y0:y1, x0:x1] = np.clip(sub * (1 - soft) + fill * soft, 0, 255).astype(np.uint8)
+    return fr
+
+LAB_LOGO_BOXES = [(696, 126, 742, 190), (788, 248, 880, 288)]   # roundel by the cockpit, squiggle on the engine cover (720p)
+def kill_lab_logos(fr):
+    """N16b heat-flow render: small white pseudo-logos on the bodywork -> inpaint"""
+    for (x0, y0, x1, y1) in LAB_LOGO_BOXES:
+        sub = fr[y0:y1, x0:x1]; g = cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY).astype(np.int16)
+        med = cv2.medianBlur(g.astype(np.uint8), 21).astype(np.int16)
+        m = ((g - med) > 22).astype(np.uint8) * 255
+        if m.sum() < 255 * 4: continue
+        m = cv2.dilate(m, np.ones((5, 5), np.uint8))
+        fr[y0:y1, x0:x1] = cv2.inpaint(sub, m, 5, cv2.INPAINT_TELEA)
     return fr
 
 # ---------------------------------------------------------------- overlays
@@ -144,6 +201,11 @@ def title_card(kick, l1, l2, spec, mono, tag=True, big=None):
     L = new_layer(); d = ImageDraw.Draw(L)
     for i in range(460):  # bottom shade for legibility
         d.line([(0, H - 1 - i), (W, H - 1 - i)], fill=(0, 0, 0, int(200 * (1 - i / 460) ** 1.6)))
+    # left-side scrim behind the text block so it reads over the busy car
+    xs_ = np.clip(1 - np.arange(W) / 1250.0, 0, 1) ** 1.4
+    ys_ = np.clip(1 - np.abs(np.arange(H) - 700) / 420.0, 0, 1) ** 0.8
+    sa = (xs_[None, :] * ys_[:, None] * 170).astype(np.uint8)
+    arr = np.array(L); arr[..., 3] = np.maximum(arr[..., 3], sa); L = Image.fromarray(arr); d = ImageDraw.Draw(L)
     x0 = 120
     if big:
         track_text(d, (x0 - 8, 520), big, font("InterDisplay-Black.otf", 220), RED, 0)
@@ -179,10 +241,10 @@ def math_panel(n_lines_visible):
     track_text(d, (1170, 205), "THE MATHS OF 13,000 RPM", font("Inter-SemiBold.otf", 26), GOLD, 4)
     mo, ms = font("mono:Bold", 40), font("mono:Regular", 26)
     blocks = [
-        ("firings per cylinder, per second", "13,000 ÷ 60 ÷ 2 = 108", WH),
-        ("the whole engine", "108 × 12 = 1,300 / s", WH),
+        ("firings per cylinder, per second", "13,000 ÷ 60 ÷ 2 ≈ 108", WH),
+        ("the whole engine", "108 × 12 ≈ 1,300 / s", WH),
         ("mean piston speed  v = 2·S·N/60", "≈ 21.7 m/s", CY),
-        ("one revolution", "60 ÷ 13,000 = 4.6 ms", RED),
+        ("one revolution", "60 s ÷ 13,000 ≈ 4.6 ms", RED),
     ]
     y = 262
     for i, (a, b, c) in enumerate(blocks):
@@ -191,10 +253,11 @@ def math_panel(n_lines_visible):
     d.text((1170, 860), "4-stroke: each cylinder fires every 2nd revolution · S = 50 mm stroke (illustrative)", font=font("Inter-Medium.otf", 17), fill=(140, 142, 146))
     return np.array(L)
 
-EXPLODED = [((850, 110), (330, 120), "INTAKE TRUMPETS", "velocity stacks"), ((1150, 235), (1350, 120), "FUEL RAIL", "high-pressure feed"),
-            ((720, 370), (150, 330), "CAMSHAFT COVER", "twin overhead cams per bank"), ((900, 540), (150, 560), "VALVES", "four per cylinder"),
-            ((990, 690), (1380, 700), "PISTONS", "forged aluminium"), ((700, 800), (150, 830), "CRANKSHAFT", "turns push into spin"),
-            ((1650, 540), (1400, 400), "EXHAUST PRIMARIES", "equal-length headers")]
+EXPLODED = [((1333, 205), (1500, 130), "INTAKE TRUMPETS", "twelve velocity stacks"),
+            ((720, 400), (120, 290), "CAMSHAFT COVERS", "four overhead camshafts"),
+            ((1467, 500), (1520, 330), "TWO BANKS OF SIX", "the V in V12"),
+            ((600, 650), (120, 520), "EXHAUST PRIMARIES", "equal-length headers"),
+            ((1300, 770), (1520, 640), "GEARBOX", "seven forward gears")]
 def exploded_layer(k_float):
     L = new_layer(); d = ImageDraw.Draw(L)
     ft, fs = font("Inter-SemiBold.otf", 28), font("Inter-Medium.otf", 22)
@@ -224,7 +287,7 @@ def telemetry(tt, dur):
     d.text((90, 845), f"{int(spd)}", font=font("InterDisplay-Black.otf", 96), fill=WH)
     d.text((290, 895), "km/h", font=font("Inter-SemiBold.otf", 26), fill=GREY)
     d.text((430, 845), str(gear), font=font("InterDisplay-Black.otf", 96), fill=GOLD)
-    d.text((490, 895), "GEAR", font=font("Inter-SemiBold.otf", 22), fill=GREY)
+    d.text((508, 895), "GEAR", font=font("Inter-SemiBold.otf", 22), fill=GREY)
     d.text((90, 962), f"{int(rpm):,} RPM", font=font("mono:Bold", 22), fill=WH)
     lit = int(24 * (rpm - 9000) / 4200)
     for i in range(24):
@@ -248,7 +311,7 @@ def lab_static(mod, parts, sel, caption, stats, graph):
         d.text((bx + 18, 36), t, font=font("Inter-SemiBold.otf", 22), fill=WH)
     d.text((40, 112), f"MODULE {mod + 1:02d} / 04   ·   {MODULES[mod]}   ·   12 CYLINDERS · 48 VALVES", font=font("mono:Regular", 20), fill=GREY)
     # left parts panel
-    d.rectangle([0, 152, 470, 438], fill=(10, 12, 14, 255))
+    d.rectangle([0, 152, 470, 414], fill=(10, 12, 14, 255))
     track_text(d, (30, 172), "PARTS", font("Inter-SemiBold.otf", 20), GOLD, 4)
     for j, t in enumerate(parts):
         if j == sel: d.rectangle([24, 205 + j * 42, 28, 231 + j * 42], fill=RED)
@@ -299,7 +362,9 @@ def lab_labels(labels, t):
         k1 = next(k for k in ks if k >= tt); k0 = max([k for k in ks if k <= tt])
         u = 0 if k1 == k0 else (tt - k0) / (k1 - k0)
         x0, y0, x1, y1 = [(keys[k0][i] * (1 - u) + keys[k1][i] * u) * 1.5 for i in range(4)]
-        x0 -= 12; y0 -= 12; y1 += 12; x1 += 12
+        x0 -= 12; y0 -= 12; y1 += 12; x1 += 42   # extra on the right hides the tail of Gemini's own callout text
+        if x0 < 478 and y0 < 424: y1 += 424 - y0; y0 = 424   # stay clear of the PARTS panel
+        if y0 + 64 > 890: y0 = 890 - 64   # and of the caption bar
         w = max(x1 - x0, d.textlength(a1, font=font("Inter-SemiBold.otf", 24)) + 34, d.textlength(a2, font=font("Inter-Medium.otf", 19)) + 34)
         d.rectangle([x0, y0, x0 + w, max(y1, y0 + 64)], fill=(12, 14, 16, int(250 * a))); d.rectangle([x0, y0, x0 + 4, max(y1, y0 + 64)], fill=RED + (int(255 * a),))
         d.text((x0 + 16, y0 + 7), a1, font=font("Inter-SemiBold.otf", 24), fill=WH + (int(255 * a),))
@@ -309,7 +374,7 @@ def lab_labels(labels, t):
 bump = lambda c, w: (lambda u: max(0.0, math.sin(math.pi * (u - c + w / 2) / w)) ** 1.5 if abs(u - c) < w / 2 else 0.0)
 GR_INTAKE = ("INTAKE PRESSURE WAVE", [(lambda u: 0.5 + 0.38 * math.sin(2 * math.pi * 3 * u) * math.exp(-1.2 * u), CY)], [("pressure in the trumpet", CY)])
 GR_VALVE = ("VALVE LIFT vs CRANK ANGLE", [(bump(0.33, 0.34), RED), (bump(0.62, 0.34), CY)], [("exhaust", RED), ("intake", CY)])
-GR_COMB = ("CYLINDER PRESSURE vs CRANK ANGLE", [(lambda u: 0.06 + 0.88 * math.exp(-((u - 0.5) / 0.07) ** 2) if u >= 0.42 else 0.06 + 0.88 * math.exp(-((u - 0.5) / 0.045) ** 2), GOLD)], [("peak just after top dead centre", GOLD)])
+GR_COMB = ("CYLINDER PRESSURE", [(lambda u: 0.06 + 0.88 * math.exp(-((u - 0.5) / 0.07) ** 2) if u >= 0.42 else 0.06 + 0.88 * math.exp(-((u - 0.5) / 0.045) ** 2), GOLD)], [("peak just after top dead centre", GOLD)])
 GR_BEAR = ("OIL-FILM PRESSURE", [(lambda u: 0.9 * math.exp(-((u - 0.55) / 0.12) ** 2), GOLD)], [("pressure peak under load", GOLD)])
 GR_COOL = ("TEMPERATURES (approx.)", [(lambda u: 0.25 + 0.5 * u if u < 0.6 else 0.55, CY), (lambda u: 0.35 + 0.55 * u if u < 0.6 else 0.68, GOLD)], [("coolant", CY), ("oil", GOLD)])
 
@@ -325,14 +390,14 @@ LAB = {
                      ({6: (307, 403, 424, 436), 7: (287, 391, 407, 424), 8: (273, 380, 391, 413), 9: (251, 370, 380, 403), 9.9: (242, 358, 370, 397)}, 5.6, "DUAL VALVE SPRINGS", "snap it shut again"),
                      ({6: (331, 480, 469, 513), 7: (311, 469, 451, 503), 8: (287, 459, 429, 492), 9: (263, 448, 411, 481), 9.9: (245, 437, 392, 475)}, 5.6, "TITANIUM VALVE", "light = higher rpm"),
                      ({6: (371, 560, 463, 592), 7: (344, 549, 440, 583), 8: (324, 540, 417, 573), 9: (300, 529, 393, 563), 9.9: (280, 520, 383, 558)}, 5.6, "VALVE GUIDE", "keeps it straight"),
-                     ({6: (867, 573, 980, 600), 8: (867, 593, 980, 613), 9.9: (850, 600, 975, 636)}, 5.6, "VALVE LASH", "a tiny running gap")]),
+                     ({6: (867, 559, 980, 590), 8: (867, 561, 980, 590), 9.9: (850, 561, 975, 590)}, 5.6, "VALVE LASH", "a tiny running gap")]),
 
     "N14a": dict(mod=2, parts=["Piston crown", "Piston rings", "Oil jet", "Connecting rod", "Gudgeon pin"], sel=0,
                  cap="COMBUSTION  ·  the flame front drives the piston down; an oil jet cools it from below",
-                 stats=[("FIRINGS / CYL / s", "108"), ("WHOLE ENGINE", "1,300 / s"), ("MEAN PISTON SPEED", "21.7 m/s")], graph=GR_COMB),
+                 stats=[("FIRINGS / CYL / s", "≈ 108"), ("WHOLE ENGINE", "≈ 1,300 / s"), ("MEAN PISTON SPEED", "21.7 m/s")], graph=GR_COMB),
     "N14b": dict(mod=2, parts=["Crankshaft", "Main bearing shell", "Oil film", "Bearing cap", "Oil feed"], sel=2,
                  cap="MAIN BEARING  ·  a film of oil thinner than a hair keeps steel off steel",
-                 stats=[("RUNNING CLEARANCE", "≈ 0.04 mm"), ("ONE REVOLUTION", "4.6 ms"), ("OIL FEED", "pressurised")], graph=GR_BEAR),
+                 stats=[("RUNNING CLEARANCE", "≈ 0.04 mm"), ("ONE REVOLUTION", "≈ 4.6 ms"), ("OIL FEED", "pressurised")], graph=GR_BEAR),
     "N16a": dict(mod=3, parts=["Oil circuit", "Coolant circuit", "Water pumps", "Radiators", "Oil tank"], sel=1,
                  cap="FLUIDS  ·  oil (gold) and coolant (blue) carry heat out of the engine",
                  stats=[("FUEL ENERGY → WORK", "< 1/3"), ("THE REST", "heat"), ("COOLANT", "≈ 100 °C")], graph=GR_COOL),
@@ -351,48 +416,43 @@ N18R = SP + "/clean/N18_rev.mp4"
 
 EDL = [
     # ---- cold open: the race car on track
-    ("clip", N13, 5.40, 10.00, dict(tin=("black", 10), wm=True, tele=True)),
+    ("clip", N13, 5.40, 7.00, dict(tin=("black", 10), wm=True, tele=True, speed=0.6)),   # side-on pass only, slow motion (head-on part had broken lettering)
     # ---- arrival: the garage, lights on; title card
     ("clip", N18, 0.00, 12.50, dict(tin=("black", 12), wm="late", title=True)),
     # ---- chapter 1 card, then master v2 kept whole
     ("card", V2, 0.0, 3.5, dict(tin=("fade", 12), big1080=True, card=("01", "CHAPTER ONE", "THE PROTOTYPE", "TEARDOWN"))),
-    ("clip", V2, 0.00, 40.50, dict(tin=("fade", 12), big1080=True, caps=[
+    ("clip", V2, 0.00, 32.00, dict(tin=("fade", 12), big1080=True, caps=[
         (2.6, 7.2, "BODYWORK", "the carbon skin lifts away"), (12.6, 17.2, "V12 + GEARBOX", "one rigid unit, lifted out"),
-        (23.8, 28.6, "INTAKE", "air rushes into twelve trumpets"), (33.6, 38.6, "VALVETRAIN", "48 valves, four camshafts")])),
+        (23.8, 28.6, "INTAKE", "air rushes into twelve trumpets")])),
+    ("hold", V2, 32.00, 8.0, dict(tin=("cut",), big1080=True, exploded=True)),
+    ("clip", V2, 32.00, 40.50, dict(tin=("cut",), big1080=True, caps=[(33.6, 38.6, "VALVETRAIN", "48 valves, four camshafts")])),
     ("clip", N05, 0.30, 4.40, dict(tin=("cut",), lab="N05a")),
     ("clip", N05, 5.60, 10.00, dict(tin=("wipe", 9), lab="N05b", ptr=True)),
     ("clip", V2, 40.50, 52.60, dict(tin=("cut",), big1080=True, caps=[(41.4, 46.4, "PISTONS", "twelve forged aluminium pistons")])),
     ("hold", V2, 52.60, 7.0, dict(tin=("cut",), big1080=True, math=True)),
     ("clip", V2, 52.60, 57.00, dict(tin=("cut",), big1080=True, caps=[(52.8, 56.8, "COMBUSTION", "1,300 firings every second")])),
     ("clip", N14, 0.00, 4.40, dict(tin=("fade", 8), lab="N14a")),
-    ("clip", N14, 6.40, 10.00, dict(tin=("wipe", 9), lab="N14b")),
+    # N14 6.4-10.0 (main-bearing close-up) dropped: Gemini engraved garbled lettering on the rotating journal
     ("clip", V2, 57.60, 105.30, dict(tin=("fade", 10), big1080=True, caps=[
         (58.4, 62.6, "EXHAUST", "spent gas pulses out of the headers"), (69.8, 74.2, "CRANKSHAFT", "twists under every firing"),
         (75.0, 78.2, "CLUTCH", "connects engine and gearbox"), (79.0, 82.4, "GEARBOX", "seven forward gears"),
         (83.0, 86.6, "DRIVESHAFTS", "power out to the rear wheels"), (88.8, 92.6, "RADIATORS", "water and oil shed their heat"),
         (99.0, 103.6, "AIRFLOW", "air cools, feeds and presses the car down")])),
     ("clip", N16, 0.30, 4.40, dict(tin=("black", 10), lab="N16a")),
-    ("clip", N16, 5.60, 10.00, dict(tin=("wipe", 9), lab="N16b")),
+    ("clip", N16, 5.60, 10.00, dict(tin=("wipe", 9), lab="N16b", roundel=True)),
     ("clip", V2, 105.40, 109.30, dict(tin=("black", 10), big1080=True)),
     # ---- chapter 2: the race-spec car, closer
     ("card", N18, 12.50, 3.5, dict(tin=("black", 12), card=("02", "CHAPTER TWO", "THE RACE CAR", "CLOSER"))),
-    ("clip", N18, 12.50, 30.80, dict(tin=("fade", 12), wm=True, caps=[
-        (14.0, 18.6, "BYTEFLARE 01", "race-spec chassis, V12 behind the driver"), (22.4, 27.4, "STRESSED MEMBER", "the engine is part of the car's structure")])),
-    ("clip", N09, 30.90, 34.40, dict(tin=("cut",), wm=True, caps=[(31.0, 34.3, "V12-3500", "scanned, part by part")])),
-    ("clip", N11, 36.60, 41.00, dict(tin=("fade", 8), wm=True, caps=[(36.8, 40.8, "INTAKE", "air and fuel meet above each trumpet")])),
-    ("clip", N18, 31.00, 40.00, dict(tin=("fade", 8), wm=True, caps=[(32.0, 39.2, "ENGINE + GEARBOX", "remove it and the car is in two pieces")])),
-    ("clip", N09, 35.60, 38.50, dict(tin=("fade", 8), wm=True)),
-    ("hold", N09, 38.50, 7.5, dict(tin=("cut",), wm=True, exploded=True)),
-    ("clip", N09, 38.50, 41.00, dict(tin=("cut",), wm=True)),
-    # ---- back together and away
-    ("clip", N18R, 0.00, 11.30, dict(tin=("black", 12), wm=True)),
-    ("clip", N13, 0.00, 2.35, dict(tin=("fade", 8), wm=True)),
+    ("clip", N18, 15.60, 20.50, dict(tin=("fade", 12), wm=True, speed=0.75, caps=[
+        (15.9, 20.2, "BYTEFLARE 01", "race-spec chassis, V12 behind the driver")])),
+    # N18 20.5-40, N09, N11 and the reassembly are left out: Gemini drew an 8-trumpet, single-row engine there, not a V12
+    ("clip", N13, 0.00, 2.35, dict(tin=("black", 10), wm=True)),
     ("hold", N13, 2.30, 5.5, dict(tin=("cut",), endcard=True)),
 ]
 
 def item_frames(it):
     k, p, a, b, o = it
-    return int(round((b - a) * FPS)) if k == "clip" else int(round(b * FPS))
+    return int(round((b - a) / o.get("speed", 1.0) * FPS)) if k == "clip" else int(round(b * FPS))
 
 # ---------------------------------------------------------------- render
 def prep_reverse():
@@ -406,31 +466,43 @@ def frames_of(it, idx):
     size = (W, H) if big else (1280, 720)
     if k == "clip":
         n = item_frames(it)
-        for j, fr in enumerate(decode(p, a, b - a, size)):
+        sp = o.get("speed", 1.0)
+        for j, fr in enumerate(decode(p, a, b - a, size, speed=sp)):
             if o.get("ptr"): fr = kill_pointer(fr)
+            ts_ = a + j * sp / FPS
             if p == N18:
-                fr = kill_yellow(fr, a + j / FPS)
-                if 19.0 <= a + j / FPS <= 31.0: fr = kill_tyre_text(fr)
+                fr = kill_yellow(fr, ts_)
+                if 19.0 <= ts_ <= 31.0: fr = kill_tyre_text(fr)
+                if 3.0 <= ts_ <= 19.0: fr = kill_tyre_text(fr, box=(0, 250, 1280, 620), gmax=130)
             elif p == N18R: fr = kill_tyre_text(kill_yellow(fr))
+            elif p == N13 and ts_ < 3.0: fr = kill_tyre_text(fr, box=(820, 360, 1010, 640), gmax=130)
+            if o.get("crank"): fr = kill_engraving(fr)
+            if o.get("roundel"): fr = kill_lab_logos(fr)
             yield (fr if big else up(fr)), j, n
     else:
         fr0 = next(decode(p, a, 1.0 / FPS + 0.01, size))
+        if p == N13 and a < 3.0: fr0 = kill_tyre_text(fr0, box=(820, 360, 1010, 640), gmax=130)
         fr0 = fr0 if big else up(fr0)
+        baked = (p == V2)
+        if baked: fr0 = unbake_wm(fr0)   # v2 has the watermark burnt in: remove it, re-stamp after the zoom
         n = item_frames(it); rng = np.random.default_rng(7)
         for j in range(n):
-            s = 1.0 + 0.035 * ease(j / max(1, n - 1)) if k == "hold" else 1.0 + 0.02 * j / n
+            x_ = j / max(1, n - 1)
+            # push in, then ease back to 1.0 so the next shot continues without a size snap
+            s = 1.0 + 0.035 * (ease(x_ / 0.6) if x_ < 0.6 else 1 - ease((x_ - 0.6) / 0.4)) if (k == "hold" and not o.get("exploded")) else (1.0 if k == "hold" else 1.0 + 0.02 * j / n)
             M = cv2.getRotationMatrix2D((W / 2, H / 2), 0, s)
             fr = cv2.warpAffine(fr0, M, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT)
             if k == "card": fr = (fr * 0.42).astype(np.uint8)
             noise = rng.normal(0, 2.2, (H // 2, W // 2, 1)).astype(np.float32)
             fr = np.clip(fr + cv2.resize(noise, (W, H))[:, :, None], 0, 255).astype(np.uint8)
+            if baked and k == "hold": put_wm(fr)
             yield fr, j, n
 
 caps_cache = {}
 def decorate(fr, it, j, n):
     k, p, a, b, o = it
     t = j / FPS                      # local time
-    ts = a + t if k == "clip" else a  # source time
+    ts = a + t * o.get("speed", 1.0) if k == "clip" else a  # source time
     if o.get("lab"):
         key = o["lab"]; spec = LAB[key]
         if key not in caps_cache:
@@ -481,7 +553,7 @@ def decorate(fr, it, j, n):
     return fr
 
 def main():
-    prep_reverse()
+    pass  # reassembly (N18_rev) no longer used
     # timeline: start frame of each item (transitions with overlap shorten the timeline)
     starts, T = [], 0
     for it in EDL:
@@ -515,7 +587,12 @@ def main():
                     a = ease((j + 1) / (n_ov + 1)); fr = cv2.addWeighted(prev, 1 - a, fr, a, 0)
                 else:  # wipe: red scan line sweeps left to right over the render area
                     xw = int(470 + (1585 - 470) * (j + 1) / (n_ov + 1))
-                    mix = prev.copy(); mix[:, :xw] = fr[:, :xw]
+                    # HUD bars crossfade; only the render area between them is wiped
+                    a_ = ease((j + 1) / (n_ov + 1))
+                    mix = cv2.addWeighted(prev, 1 - a_, fr, a_, 0); mix[152:898] = prev[152:898]
+                    mix[152:898, :xw] = fr[152:898, :xw]
+                    mix[152:898, :470] = cv2.addWeighted(prev[152:898, :470], 1 - a_, fr[152:898, :470], a_, 0)
+                    mix[152:898, 1540:] = cv2.addWeighted(prev[152:898, 1540:], 1 - a_, fr[152:898, 1540:], a_, 0)
                     glow = mix[152:898, max(0, xw - 40):xw].astype(np.float32); glow[:, :, 2] = np.minimum(255, glow[:, :, 2] * 1.25)
                     mix[152:898, max(0, xw - 40):xw] = glow.astype(np.uint8)
                     mix[152:898, max(0, xw - 3):xw + 3] = (44, 23, 227); fr = mix
@@ -534,8 +611,10 @@ def main():
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", OUT + ".video.mp4", "-i", a, "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-shortest", OUT], check=True)
 
 # ---------------------------------------------------------------- sound
-def read_audio(path, t0, dur):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0, t0):.4f}", "-t", f"{dur:.4f}", "-i", path, "-vn", "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+def read_audio(path, t0, dur, tempo=1.0):
+    af = ["-af", f"atempo={tempo}"] if tempo != 1.0 else []
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0, t0):.4f}", "-t", f"{dur:.4f}", "-i", path, "-vn"] + af + ["-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+    dur = dur / tempo
     x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
     n = int(round(dur * SR))
     if len(x) < n: x = np.vstack([x, np.zeros((n - len(x), 2), np.float32)])
@@ -592,10 +671,15 @@ def build_audio(starts, total_frames):
         if k == "clip":
             src = p if p != N18R else N18
             a_src, b_src = (19.5, 30.8) if p == N18R else (a, b)
-            x = read_audio(src, a_src - PAD, (b_src - a_src) + 2 * PAD)
+            x = read_audio(src, a_src - PAD, (b_src - a_src) + 2 * PAD, tempo=o.get("speed", 1.0))
             fl = int(2 * PAD * SR); ramp = np.sin(np.linspace(0, np.pi / 2, fl)) ** 1
             x[:fl] *= ramp[:, None]; x[-fl:] *= ramp[::-1, None]
             g = 0.8 if o.get("lab") else 1.0
+            # even out clip levels: quiet generator audio is lifted (bounded), loud clips trimmed
+            rms = float(np.sqrt(np.mean(x ** 2)) + 1e-6)
+            g *= float(np.clip(0.06 / rms, 0.5, 3.2))
+            if p == N13 and a < 3.0:   # burnout into the ending: ease in, don't jump
+                fi = int(0.6 * SR); x[:fi] *= np.linspace(0, 1, fi)[:, None] ** 2; g *= 0.75
             place(x, t_out - PAD, g)
             if o.get("lab") and LAB[o["lab"]]["mod"] >= 0 and it[4]["tin"][0] != "wipe": place(whoosh(0.9, 0.5), t_out - 0.35)
             if it[4]["tin"][0] == "wipe": place(whoosh(0.6, 0.35), t_out - 0.25)
@@ -611,15 +695,28 @@ def build_audio(starts, total_frames):
                 place(whoosh(0.8, 0.35), t_out - 0.2)
         elif k == "card":
             place(whoosh(1.2, 0.7), t_out - 0.5); place(sub_hit(1.8, 44), t_out + 0.05, 0.9); place(drone(n_s + 0.8, 49), t_out, 0.8)
+    # a low room bed under chapter two and the ending, so nothing drops to silence
+    c2 = next(ii for ii, it in enumerate(EDL) if it[0] == "card" and it[4]["card"][0] == "02")
+    t_c2 = starts[c2] / FPS; t_end = total_frames / FPS
+    bed = drone(t_end - t_c2, 49) * 0.5
+    tb = np.arange(len(bed)) / SR
+    bed *= (0.8 + 0.2 * np.sin(2 * np.pi * 0.07 * tb))[:, None]
+    nz = np.random.default_rng(3).normal(0, 1, (len(bed), 2))
+    Fz = np.fft.rfft(nz, axis=0); fz = np.fft.rfftfreq(len(nz), 1 / SR)
+    room = np.fft.irfft(Fz / (1 + (fz / 320.0) ** 2)[:, None], n=len(nz), axis=0).astype(np.float32)
+    room *= 0.012 / (np.sqrt(np.mean(room ** 2)) + 1e-9)
+    bed += room * np.minimum(1, tb / 1.5)[:, None]
+    fo = int(1.5 * SR); bed[-fo:] *= np.linspace(1, 0, fo)[:, None]
+    place(bed, t_c2)
     mix = mix[:int(total_frames / FPS * SR)]
     # gentle 17 kHz lowpass + soft clip, then two-pass loudnorm to -16 LUFS, TP -1.5
     tmp = OUT + ".pre.wav"
     with wave.open(tmp, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes((np.clip(np.tanh(mix * 0.9) * 0.95, -1, 1) * 32767).astype(np.int16).tobytes())
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=9:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
     js = r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1]; m = json.loads(js)
-    af = ("lowpass=f=17000,loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
+    af = ("lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=9:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
           "measured_thresh={input_thresh}:offset={target_offset}:linear=true,afade=t=in:d=0.05,alimiter=limit=0.74:level=false").format(**m)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af", af, "-ar", str(SR), OUT + ".mix.wav"], check=True)
     # sound bed for the narration mix
