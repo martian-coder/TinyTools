@@ -1,0 +1,377 @@
+"""BYTEFLARE deep dive v4: documentary-style overlays and clean-up helpers.
+
+- soft_caption: quiet lower third (thin red rule, light type, soft shadow); fades and rises in, never a solid box
+- chapter_layer: small chapter title laid over moving footage (no freeze frame, no slam)
+- Explainer: the shot keeps playing slowly behind a dimmed frame, the part is spotlit with a glow outline,
+  and a side panel shows a live zoomed cut-out of it with its name and the maths, line by line
+- fixes: tracked clean-up of real-brand marks (yellow badges recoloured to the paint around them,
+  tyre sidewall lettering melted into the rubber, garbled text softened as depth of field)
+"""
+import numpy as np, cv2
+from PIL import Image, ImageDraw, ImageFont
+
+W, H = 1920, 1080
+FD = "/usr/share/fonts/opentype/inter/"
+MONO = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-"
+RED = (227, 23, 44); WH = (242, 242, 242); GOLD = (217, 164, 65); GREY = (178, 180, 184)
+_fc = {}
+def font(n, s):
+    k = (n, s)
+    if k not in _fc:
+        _fc[k] = ImageFont.truetype((MONO + n[5:] + ".ttf") if n.startswith("mono:") else FD + n, s)
+    return _fc[k]
+def ease(x): x = min(1.0, max(0.0, x)); return x * x * (3 - 2 * x)
+def tw(d, t, f, sp): return sum(d.textlength(c, font=f) + sp for c in t) - sp if t else 0
+def track(d, xy, t, f, fill, sp):
+    x, y = xy
+    for c in t: d.text((x, y), c, font=f, fill=fill); x += d.textlength(c, font=f) + sp
+
+def blend(frame, layer, a=1.0):
+    if a <= 0: return
+    al = layer[:, :, 3:4].astype(np.float32) * (a / 255.0)
+    ys, xs = np.nonzero(layer[:, :, 3])
+    if len(ys) == 0: return
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    f = frame[y0:y1, x0:x1].astype(np.float32); l = layer[y0:y1, x0:x1]
+    al = al[y0:y1, x0:x1]
+    frame[y0:y1, x0:x1] = (f * (1 - al) + l[:, :, 2::-1].astype(np.float32) * al).astype(np.uint8)
+
+def shadowed(L, blur=6, strength=0.75):
+    """add a soft drop shadow under everything drawn on an RGBA layer (keeps type readable without a box)"""
+    a = L[:, :, 3].astype(np.float32)
+    sh = cv2.GaussianBlur(a, (0, 0), blur) * strength
+    sh = np.roll(np.roll(sh, 2, 0), 2, 1)
+    out = np.zeros_like(L)
+    out[:, :, 3] = np.clip(sh, 0, 255).astype(np.uint8)
+    af = a[:, :, None] / 255.0
+    out[:, :, :3] = (L[:, :, :3] * af).astype(np.uint8)
+    out[:, :, 3] = np.maximum(out[:, :, 3], L[:, :, 3])
+    return out
+
+# ---------------------------------------------------------------- captions
+def soft_caption(title, sub, x=112, rule=1.0):
+    L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
+    ft, fs = font("Inter-SemiBold.otf", 30), font("Inter-Regular.otf", 23)
+    y = 902
+    d.rectangle([x, y - 16, x + int(46 * rule), y - 14], fill=RED + (255,))
+    track(d, (x, y), title, ft, WH + (255,), 3)
+    if sub: d.text((x, y + 44), sub, font=fs, fill=GREY + (255,))
+    return shadowed(np.array(L))
+
+def bottom_vignette():
+    """faint dark gradient at the bottom left, only while a caption is up"""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    v = np.clip((yy - 700) / 380, 0, 1) ** 1.6 * np.clip(1 - xx / 1300, 0, 1) ** 1.2 * 120
+    L = np.zeros((H, W, 4), np.uint8); L[:, :, 3] = v.astype(np.uint8)
+    return L
+VIG = None
+
+def caption_alpha(ts, c0, c1, t_item, T_item, guard=1.1):
+    """caption on screen only well inside the shot: never during the dissolves at either end"""
+    a = ease((ts - c0) / 0.8) * ease((c1 - ts) / 0.6)
+    a *= ease((t_item - guard) / 0.5) * ease((T_item - guard - t_item) / 0.5)
+    return a
+
+def draw_caption(fr, title, sub, a, cache, x=112):
+    global VIG
+    if a <= 0: return
+    if VIG is None: VIG = bottom_vignette()
+    blend(fr, VIG, a)
+    q = round(a, 2)
+    key = (title, sub, x, q if q < 1 else 1.0)
+    if key not in cache:
+        L = soft_caption(title, sub, x, rule=ease(a * 1.4))
+        if q < 1: L = np.roll(L, int(14 * (1 - a)), axis=0)
+        cache[key] = L
+    blend(fr, cache[key], a)
+
+# ---------------------------------------------------------------- chapter titles over moving footage
+def chapter_layer(num, kicker, title):
+    L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
+    x, y = 120, 300
+    fk, fn, ft = font("Inter-SemiBold.otf", 22), font("Inter-Light.otf", 30), font("Inter-Bold.otf", 70)
+    track(d, (x, y), f"{num}", fn, RED + (255,), 2)
+    track(d, (x + 56, y + 6), kicker, fk, GOLD + (255,), 6)
+    track(d, (x - 3, y + 44), title, ft, WH + (255,), 1)
+    d.rectangle([x, y + 136, x + 360, y + 137], fill=RED + (230,))
+    return shadowed(np.array(L), blur=9, strength=0.85)
+
+def left_vignette():
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    v = np.clip(1 - xx / 1150, 0, 1) ** 1.5 * np.clip(1 - np.abs(yy - 390) / 470, 0, 1) ** 0.7 * 150
+    L = np.zeros((H, W, 4), np.uint8); L[:, :, 3] = v.astype(np.uint8)
+    return L
+LVIG = None
+def draw_chapter(fr, layer, t, t0=1.0, hold=4.2):
+    global LVIG
+    a = ease((t - t0) / 1.1) * ease((t0 + hold - t) / 1.1)
+    if a <= 0: return
+    if LVIG is None: LVIG = left_vignette()
+    blend(fr, LVIG, a); blend(fr, layer, a)
+
+# ---------------------------------------------------------------- explainer panels
+def lerp_box(b0, b1, u):
+    u = min(1.0, max(0.0, u)); return [b0[i] + (b1[i] - b0[i]) * u for i in range(4)]
+
+class Explainer:
+    """fr: current background frame (already decoded, slow); box: part's box in this frame"""
+    PW, PH = 660, 760
+    def __init__(self, title, lines, kicker="HOW IT WORKS", side=None, box=None):
+        self.title, self.lines, self.kicker = title, lines, kicker
+        cx = (box[0] + box[2]) / 2 if box else W / 2
+        self.side = side or ("left" if cx > W / 2 else "right")
+        self.px = 70 if self.side == "left" else W - self.PW - 70
+        self.py = 150
+        self._text = {}
+
+    def text_layer(self, nshow, frac):
+        key = (nshow, round(frac, 1))
+        if key in self._text: return self._text[key]
+        L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
+        x, y = self.px + 34, self.py + 34 + 372
+        track(d, (x, y), self.kicker, font("Inter-SemiBold.otf", 19), GOLD + (255,), 5)
+        d.text((x - 2, y + 30), self.title, font=font("Inter-Bold.otf", 40), fill=WH + (255,))
+        d.rectangle([x, y + 88, x + 64, y + 90], fill=RED + (255,))
+        yy = y + 112
+        for i, ln in enumerate(self.lines[:nshow + 1]):
+            a = 255 if i < nshow else int(255 * frac)
+            mono = any(ch in ln for ch in "=×÷≈/") and len(ln) < 44
+            f = font("mono:Regular", 24) if mono else font("Inter-Regular.otf", 25)
+            col = (WH if mono else GREY) + (a,)
+            d.text((x, yy), ln, font=f, fill=col); yy += 44
+        arr = np.array(L); self._text[key] = arr
+        return arr
+
+    def render(self, fr, box, t, T):
+        a_in = ease(t / 1.0) * ease((T - t) / 1.2)          # spotlight
+        a_pn = ease((t - 0.6) / 0.9) * ease((T - 0.2 - t) / 1.0)  # panel
+        x0, y0, x1, y1 = [int(round(v)) for v in box]
+        pad = 18; x0, y0, x1, y1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad)
+        live = fr.copy()
+        # dim and cool the frame except the part
+        dim = (fr.astype(np.float32) * 0.42)
+        g = dim.mean(axis=2, keepdims=True); dim = dim * 0.75 + g * 0.25
+        m = np.zeros((H, W), np.float32); cv2.rectangle(m, (x0 - 14, y0 - 14), (x1 + 14, y1 + 14), 1.0, -1)
+        m = cv2.GaussianBlur(m, (0, 0), 16); m = np.clip(m / max(1e-3, m.max()) * 1.35, 0, 1)
+        k = (1 - m)[:, :, None] * a_in
+        out = fr.astype(np.float32) * (1 - k) + dim * k
+        # glow outline, gently pulsing
+        pulse = 0.75 + 0.25 * np.sin(t * 2 * np.pi / 2.4)
+        ol = np.zeros((H, W), np.float32)
+        cv2.rectangle(ol, (x0, y0), (x1, y1), 1.0, 2, cv2.LINE_AA)
+        glow = cv2.GaussianBlur(ol, (0, 0), 9) * 3.0 + ol
+        glow = np.clip(glow, 0, 1)[:, :, None] * a_in * pulse
+        col = np.array([60, 70, 240], np.float32)  # warm red-orange in BGR
+        out = out * (1 - glow * 0.6) + col * glow * 0.6 + glow * 60
+        fr[:] = np.clip(out, 0, 255).astype(np.uint8)
+        if a_pn <= 0: return
+        # panel
+        px, py, PW, PH = self.px, self.py, self.PW, self.PH
+        sl = int((1 - a_pn) * (40 if self.side == "right" else -40))
+        px += sl
+        reg = fr[py:py + PH, px:px + PW].astype(np.float32)
+        reg = cv2.GaussianBlur(reg, (0, 0), 14) * 0.35 + 8
+        fr[py:py + PH, px:px + PW] = (fr[py:py + PH, px:px + PW] * (1 - a_pn) + reg * a_pn).astype(np.uint8)
+        cv2.rectangle(fr, (px, py), (px + PW, py + PH), tuple(int(c * a_pn) for c in (90, 90, 90)), 1, cv2.LINE_AA)
+        # live cut-out of the part, scaled to fit the top of the panel
+        cw, ch = PW - 68, 330
+        crop = live[y0:y1, x0:x1]
+        if crop.size:
+            s = min(cw / crop.shape[1], ch / crop.shape[0])
+            zw, zh = max(1, int(crop.shape[1] * s)), max(1, int(crop.shape[0] * s))
+            z = cv2.resize(crop, (zw, zh), interpolation=cv2.INTER_LANCZOS4)
+            z = cv2.addWeighted(z, 1.25, cv2.GaussianBlur(z, (0, 0), 2), -0.25, 0)
+            zx, zy = px + 34 + (cw - zw) // 2, py + 34 + (ch - zh) // 2
+            sub = fr[zy:zy + zh, zx:zx + zw]
+            sub[:] = (sub * (1 - a_pn) + z * a_pn).astype(np.uint8)
+            cv2.rectangle(fr, (zx - 1, zy - 1), (zx + zw, zy + zh), tuple(int(c * a_pn) for c in (44, 23, 227)), 2, cv2.LINE_AA)
+            # leader line from the panel to the part
+            ax = px + PW if self.side == "left" else px
+            ay = zy + zh // 2
+            bx = x0 if self.side == "left" else x1
+            by = (y0 + y1) // 2
+            ov = fr.copy(); cv2.line(ov, (ax, ay), (int(bx), int(by)), (235, 235, 235), 1, cv2.LINE_AA)
+            cv2.circle(ov, (int(bx), int(by)), 5, (44, 23, 227), -1, cv2.LINE_AA)
+            fr[:] = cv2.addWeighted(ov, 0.8 * a_pn, fr, 1 - 0.8 * a_pn, 0)
+        # text, line by line
+        tl = t - 1.8
+        if tl > 0:
+            step = 1.6
+            nshow = min(len(self.lines) - 1, int(tl / step))
+            frac = min(1.0, (tl - nshow * step) / 0.6)
+            if nshow >= len(self.lines) - 1: frac = 1.0
+            L = self.text_layer(nshow, frac)
+            blend(fr, L, a_pn)
+        else:   # title block only, as soon as the panel is in
+            blend(fr, self.text_layer(0, 0.0), a_pn)
+
+# ---------------------------------------------------------------- tracked clean-up
+def recolour_yellow(fr, box, to="red"):
+    """turn yellow badge pixels inside box into the paint around them (red bodywork or black carbon). No blur."""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if x1 <= x0 or y1 <= y0: return fr
+    win = fr[y0:y1, x0:x1]
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    yel = ((hsv[:, :, 0] >= 9) & (hsv[:, :, 0] <= 40) & (hsv[:, :, 1] > 45) & (hsv[:, :, 2] > 55)).astype(np.float32)
+    # also the dark emblem drawn inside the shield (horse) when it sits within yellow
+    yd = cv2.dilate(yel, np.ones((7, 7), np.uint8))
+    inner = ((yd > 0) & (cv2.erode(yd, np.ones((15, 15), np.uint8)) > 0)).astype(np.float32)
+    m = np.clip(cv2.GaussianBlur(np.maximum(yel, inner), (0, 0), 1.3) * 1.2, 0, 1)
+    if to == "red":
+        rep = hsv.copy(); rep[:, :, 0] = 177; rep[:, :, 1] = np.maximum(hsv[:, :, 1], 175)
+        rep[:, :, 2] = np.clip(cv2.medianBlur(hsv[:, :, 2], 9) * 0.85, 0, 255).astype(np.uint8)
+        rb = cv2.cvtColor(rep, cv2.COLOR_HSV2BGR).astype(np.float32)
+    else:   # black carbon: take the surrounding non-yellow colour
+        bg = win.copy(); bg[yel > 0] = 0
+        cnt = cv2.blur((yel == 0).astype(np.float32), (31, 31)) + 1e-3
+        rb = cv2.blur(bg.astype(np.float32), (31, 31)) / cnt[:, :, None]
+    win[:] = np.clip(win * (1 - m[:, :, None]) + rb * m[:, :, None], 0, 255).astype(np.uint8)
+    return fr
+
+def melt_sidewall(fr, box):
+    """thin light lettering on dark tyre rubber: grey opening removes strokes narrower than the kernel,
+    only where the result is darker and the pixel is unsaturated (so red bodywork is never touched)"""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if x1 <= x0 or y1 <= y0: return fr
+    win = fr[y0:y1, x0:x1]
+    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    op = cv2.GaussianBlur(op, (0, 0), 1.2)
+    sat = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32)
+    satl = cv2.blur(sat, (25, 25))
+    k = np.clip((60 - satl) / 25, 0, 1)                # skip red/coloured areas
+    # feather the box edge so nothing reads as a patch
+    hh, ww = win.shape[:2]
+    fy = np.minimum(np.arange(hh), np.arange(hh)[::-1])[:, None]; fx = np.minimum(np.arange(ww), np.arange(ww)[::-1])[None, :]
+    k *= np.clip(np.minimum(fx, fy) / 14.0, 0, 1)
+    k = k[:, :, None]
+    win[:] = np.clip(win * (1 - k) + np.minimum(win, op) * k, 0, 255).astype(np.uint8)
+    return fr
+
+def soften(fr, box, sigma=6):
+    """garbled AI lettering: a soft focus fall-off on just that area"""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    P = 30; X0, Y0, X1, Y1 = max(0, x0 - P), max(0, y0 - P), min(W, x1 + P), min(H, y1 + P)
+    if X1 <= X0 or Y1 <= Y0: return fr
+    win = fr[Y0:Y1, X0:X1]
+    m = np.zeros(win.shape[:2], np.float32); cv2.rectangle(m, (x0 - X0, y0 - Y0), (x1 - X0, y1 - Y0), 1.0, -1)
+    m = cv2.GaussianBlur(m, (0, 0), 10)[:, :, None]
+    bl = cv2.GaussianBlur(win, (0, 0), sigma)
+    win[:] = (win * (1 - m) + bl * m).astype(np.uint8)
+    return fr
+
+def track_box(keys, ts):
+    """keys: [(t, [x0,y0,x1,y1]), ...] sorted by t -> interpolated box at ts (clamped)"""
+    if ts <= keys[0][0]: return keys[0][1]
+    for (ta, ba), (tb, bb) in zip(keys, keys[1:]):
+        if ta <= ts <= tb: return lerp_box(ba, bb, (ts - ta) / max(1e-6, tb - ta))
+    return keys[-1][1]
+
+# ---------------------------------------------------------------- shield + sponsor text -> BYTEFLARE decal
+def find_shield(fr, zone=None, amin=60):
+    """largest saturated-yellow blob (the badge) -> [x0,y0,x1,y1] or None"""
+    z = zone or [0, 0, W, H]
+    x0, y0, x1, y1 = [int(v) for v in z]
+    hsv = cv2.cvtColor(fr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    m = ((hsv[:, :, 0] >= 16) & (hsv[:, :, 0] <= 36) & (hsv[:, :, 1] > 110) & (hsv[:, :, 2] > 90)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))   # bridge the horse
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    best = None
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a < amin or w > 400 or h > 400: continue
+        fill = a / float(w * h)
+        if fill < 0.35 or not (0.45 < w / float(h) < 1.6): continue
+        if best is None or a > best[4]: best = (x, y, w, h, a)
+    if best is None: return None
+    x, y, w, h, _ = best
+    return [x0 + x, y0 + y, x0 + x + w, y0 + y + h]
+
+def decal_layer(w, h, text="BYTEFLARE"):
+    w, h = max(8, int(w)), max(6, int(h))
+    f = None
+    for s in range(int(h * 1.4), 6, -1):
+        f = font("Inter-ExtraBold.otf", s)
+        L = Image.new("L", (1, 1)); d = ImageDraw.Draw(L)
+        if tw(d, text, f, s * 0.12) <= w * 0.96: break
+    L = Image.new("L", (w, h), 0); d = ImageDraw.Draw(L)
+    sp = f.size * 0.12; t_w = tw(d, text, f, sp)
+    bb = d.textbbox((0, 0), "B", font=f)
+    track(d, ((w - t_w) / 2, (h - (bb[3] - bb[1])) / 2 - bb[1]), text, f, 255, sp)
+    return np.array(L).astype(np.float32) / 255.0
+
+class ShieldToDecal:
+    """per source, sequential frames: find the yellow badge, paint out badge + the sponsor text to its left,
+    and lay a BYTEFLARE decal in that place, shaded by the bodywork's own light. The box is smoothed over time."""
+    def __init__(self, text_left=3.3):
+        self.box = None; self.text_left = text_left; self.miss = 0
+    def __call__(self, fr, zone=None, on="red"):
+        b = find_shield(fr, zone)
+        if b is None:
+            self.miss += 1
+            if self.box is None or self.miss > 6: self.box = None; return fr
+            b = self.box
+        else:
+            self.miss = 0
+            if self.box is not None: b = [0.6 * p + 0.4 * c for p, c in zip(self.box, b)]
+        self.box = b
+        sx0, sy0, sx1, sy1 = b; sw, sh = sx1 - sx0, sy1 - sy0
+        rx0, ry0 = int(max(0, sx0 - self.text_left * sw)), int(max(0, sy0 - 0.32 * sh))
+        rx1, ry1 = int(min(W, sx1 + 0.12 * sw)), int(min(H, sy1 + 0.12 * sh))
+        if rx1 - rx0 < 10 or ry1 - ry0 < 6: return fr
+        P = 12; X0, Y0, X1, Y1 = max(0, rx0 - P), max(0, ry0 - P), min(W, rx1 + P), min(H, ry1 + P)
+        win = fr[Y0:Y1, X0:X1]
+        m = np.zeros(win.shape[:2], np.uint8); cv2.rectangle(m, (rx0 - X0, ry0 - Y0), (rx1 - X0, ry1 - Y0), 255, -1)
+        hsv_w = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+        occl = ((hsv_w[:, :, 2] < 60) & (hsv_w[:, :, 1] < 90)).astype(np.uint8) if on == "red" else np.zeros(win.shape[:2], np.uint8)
+        occl = cv2.morphologyEx(occl, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        m[occl > 0] = 0
+        base = cv2.inpaint(win, m, 9, cv2.INPAINT_TELEA)
+        base = cv2.GaussianBlur(base, (0, 0), 2.0)
+        mk = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 3)[:, :, None]
+        out = win.astype(np.float32) * (1 - mk) + base.astype(np.float32) * mk
+        # decal: white BYTEFLARE, height ~ 0.5 of the badge, shaded by the paint's brightness
+        dh = int((ry1 - ry0) * 0.55); dw = int(rx1 - rx0)
+        D = decal_layer(dw, dh)
+        dy = ry0 - Y0 + ((ry1 - ry0) - dh) // 2; dx = rx0 - X0
+        lum = cv2.cvtColor(base, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        shade = np.clip(lum[dy:dy + dh, dx:dx + dw] / max(1.0, float(np.percentile(lum, 90))) * 1.15 + 0.25, 0.45, 1.0)
+        D = cv2.GaussianBlur(D, (0, 0), 0.7)[:shade.shape[0], :shade.shape[1]]
+        oc = occl[dy:dy + D.shape[0], dx:dx + D.shape[1]].astype(np.float32)
+        oc = cv2.GaussianBlur(oc, (0, 0), 1.5) if oc.size else oc
+        a = (D * 0.93 * (1 - np.clip(oc * 1.5, 0, 1)))[:, :, None]
+        col = np.array([236, 236, 236], np.float32) * shade[:D.shape[0], :D.shape[1], None]
+        reg = out[dy:dy + D.shape[0], dx:dx + D.shape[1]]
+        reg[:] = reg * (1 - a) + col * a
+        win[:] = np.clip(out, 0, 255).astype(np.uint8)
+        return fr
+
+def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14):
+    """tyre-maker lettering on the sidewall ring: find the letter strokes (light, thin, short shapes) inside the ring
+    and fill only those pixels from the rubber around them. The long painted stripe is kept."""
+    cx, cy, ax, ay = ell
+    x0, y0 = int(max(0, cx - ax * r_out - 10)), int(max(0, cy - ay * r_out - 10))
+    x1, y1 = int(min(W, cx + ax * r_out + 10)), int(min(H, cy + ay * r_out + 10))
+    if x1 <= x0 or y1 <= y0: return fr
+    win = fr[y0:y1, x0:x1]
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    r = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / ay) ** 2)
+    ring = (r > r_in) & (r < r_out)
+    g = cv2.cvtColor(win, cv2.COLOR_BGR2GRAY)
+    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    sat = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)[:, :, 1]
+    cand = ((th > 16) & (sat < 80) & ring).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
+    m = np.zeros_like(cand)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a < 6 or max(w, h) > 70: continue          # long arcs = the painted stripe / rim edge: keep
+        m[lab == i] = 1
+    if m.sum() < 20: return fr
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    op = cv2.GaussianBlur(op, (0, 0), 2.0)
+    k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3)[:, :, None]
+    win[:] = np.clip(win * (1 - k) + np.minimum(win, op) * k, 0, 255).astype(np.uint8)
+    return fr
