@@ -212,6 +212,19 @@ EDL = [
     C(K, 0.00, 2.17, 0.40, tin=("black", 30)),
     C(K, 2.21, 3.54, 0.40),
     C(K, 3.54, 5.00, 0.25, interp=B, title=(0.6, 5.6), wm="late"),
+    # ---- CHAPTER ONE: straight after the garage entry and title, the owner's laser teardown
+    C(V2, 0.00, 2.60, 0.35, chapter=("01", "CHAPTER ONE", "The Teardown")),
+    C(V2, 2.60, 4.00, 0.35),
+    X(V2, 4.0, 6.0, [870, 90, 1500, 330], [760, 40, 1440, 330], "Carbon skin lifts away", side="left", lines=
+      ["Bodywork: a carbon-fibre composite shell", "About 3x the stiffness per kilogram of steel", "Quick-release fasteners:", "off in minutes, not hours"]),
+    X(V2, 6.0, 8.0, [960, 490, 1240, 600], [880, 460, 1260, 580], "Twelve cylinders, 2 x 6",
+      ["3,500 cc / 12 = 292 cc per cylinder", "e.g. 86 mm bore x 50.2 mm stroke", "One firing every 60 deg (720 / 12)", "13,000 rpm = 1,300 power strokes/s", "650 per bank"]),
+    C(V2, 8.00, 9.56, 0.40, interp=B),   # the flames (ends before the master's own cut at 9.60) from the trumpets: the laser teardown plays complete
+    C(V2, 9.62, 15.00, 0.40, caps=[(10.6, 14.6, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")]),
+    X(V2, 15.0, 17.0, [1460, 580, 1810, 840], [1460, 540, 1820, 850], "Engine as the chassis",
+      ["The V12 is a stressed member: no subframe", "Gearbox and rear suspension", "bolt straight to it", "Torque = 611 kW / 1,361 rad/s", "= about 450 N m"]),
+    C(V2, 17.00, 20.50, 0.40),
+    # ---- the garage car again: the walk-round and its own teardown
     X(K, 5.0, 7.0, [1160, 540, 1440, 680], [1140, 560, 1520, 680], "BYTEFLARE RACING 01",
       ["3.5-litre naturally aspirated V12", "behind the driver.", "820 hp = 611 kW at 13,000 rpm", "234 hp per litre", "68 hp from each cylinder"]),
     C(K, 7.00, 8.00, 0.40, interp=B),
@@ -224,17 +237,6 @@ EDL = [
     C(K9, 36.00, 41.00, 0.45, caps=[(36.6, 40.4, "ON THE FLOOR", "headers off, pistons exposed")]),
     C(K11, 35.00, 41.00, 0.50, interp=B, caps=[(36.0, 40.4, "AIRFLOW", "air streams into the trumpets, fuel mists in")]),
     C(K18, 34.80, 39.88, 0.45, caps=[(35.6, 39.4, "SEPARATION", "engine and gearbox roll out of the chassis")]),
-    # ---- CHAPTER ONE: the owner's studio teardown, red laser lines
-    C(V2, 0.00, 2.60, 0.35, chapter=("01", "CHAPTER ONE", "The Teardown")),
-    C(V2, 2.60, 4.00, 0.35),
-    X(V2, 4.0, 6.0, [870, 90, 1500, 330], [760, 40, 1440, 330], "Carbon skin lifts away", side="left", lines=
-      ["Bodywork: a carbon-fibre composite shell", "About 3x the stiffness per kilogram of steel", "Quick-release fasteners:", "off in minutes, not hours"]),
-    X(V2, 6.0, 8.0, [960, 490, 1240, 600], [880, 460, 1260, 580], "Twelve cylinders, 2 x 6",
-      ["3,500 cc / 12 = 292 cc per cylinder", "e.g. 86 mm bore x 50.2 mm stroke", "One firing every 60 deg (720 / 12)", "13,000 rpm = 1,300 power strokes/s", "650 per bank"]),
-    C(V2, 9.62, 15.00, 0.40, caps=[(10.6, 14.6, "ENGINE + GEARBOX", "one rigid unit, lifted out of the car")]),
-    X(V2, 15.0, 17.0, [1460, 580, 1810, 840], [1460, 540, 1820, 850], "Engine as the chassis",
-      ["The V12 is a stressed member: no subframe", "Gearbox and rear suspension", "bolt straight to it", "Torque = 611 kW / 1,361 rad/s", "= about 450 N m"]),
-    C(V2, 17.00, 20.50, 0.40),
     # ---- CHAPTER TWO: how it breathes
     C(V2, 20.50, 26.40, 0.45, chapter=("02", "CHAPTER TWO", "How It Breathes")),
     C(V2, 27.90, 31.80, 0.45, caps=[(28.4, 31.4, "EXHAUST HEADERS", "glowing as the engine works")]),
