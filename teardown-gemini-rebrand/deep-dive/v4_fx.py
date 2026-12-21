@@ -318,6 +318,9 @@ class ShieldToDecal:
             self.miss = 0
             if self.box is not None and b[0] > 4 and self.box[0] > 4: b = [0.6 * p + 0.4 * c for p, c in zip(self.box, b)]   # no lag while it slides in from the edge
         self.box = b
+        return self.paint(fr, b, on)
+
+    def paint(self, fr, b, on="red"):
         sx0, sy0, sx1, sy1 = b; sw, sh = sx1 - sx0, sy1 - sy0
         rx0, ry0 = int(max(0, sx0 - self.text_left * sw)), int(max(0, sy0 - 0.32 * sh))
         rx1, ry1 = int(min(W, sx1 + 0.12 * sw)), int(min(H, sy1 + 0.12 * sh))
@@ -349,7 +352,7 @@ class ShieldToDecal:
         win[:] = np.clip(out, 0, 255).astype(np.uint8)
         return fr
 
-def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14):
+def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14, k=17, maxlen=70):
     """tyre-maker lettering on the sidewall ring: find the letter strokes (light, thin, short shapes) inside the ring
     and fill only those pixels from the rubber around them. The long painted stripe is kept."""
     cx, cy, ax, ay = ell
@@ -361,18 +364,18 @@ def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14):
     r = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / ay) ** 2)
     ring = (r > r_in) & (r < r_out)
     g = cv2.cvtColor(win, cv2.COLOR_BGR2GRAY)
-    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     sat = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)[:, :, 1]
     cand = ((th > 16) & (sat < 80) & ring).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
     m = np.zeros_like(cand)
     for i in range(1, n):
         x, y, w, h, a = st[i]
-        if a < 6 or max(w, h) > 70: continue          # long arcs = the painted stripe / rim edge: keep
+        if a < 6 or max(w, h) > maxlen: continue          # long arcs = the painted stripe / rim edge: keep
         m[lab == i] = 1
     if m.sum() < 20: return fr
     m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k - 2, k - 2)))
     op = cv2.GaussianBlur(op, (0, 0), 2.0)
     k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3)[:, :, None]
     win[:] = np.clip(win * (1 - k) + np.minimum(win, op) * k, 0, 255).astype(np.uint8)
@@ -400,3 +403,85 @@ def clean_dark_glyphs(fr, box, dark=70):
     k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3)[:, :, None]
     win[:] = np.clip(win * (1 - k) + np.minimum(win, cv2.GaussianBlur(op, (0, 0), 2)) * k, 0, 255).astype(np.uint8)
     return fr
+
+
+def find_shields(fr, zone, smin=70, vmin=40, amin=150):
+    """every badge-like yellow blob in zone: shield shape with the dark horse inside (floor glints have none)"""
+    x0, y0, x1, y1 = [int(v) for v in zone]
+    hsv = cv2.cvtColor(fr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    m = ((hsv[:, :, 0] >= 16) & (hsv[:, :, 0] <= 36) & (hsv[:, :, 1] > smin) & (hsv[:, :, 2] > vmin)).astype(np.uint8)
+    raw = m.copy()
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    out = []
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a < amin or w > 300 or h > 300 or not (0.45 < w / float(h) < 1.4) or a / float(w * h) < 0.4: continue
+        inner = hsv[y + h // 5:y + h - h // 5, x + w // 5:x + w - w // 5, 2]
+        if inner.size == 0: continue
+        yv = hsv[y:y + h, x:x + w, 2][raw[y:y + h, x:x + w] > 0]
+        dark = float((inner < 0.55 * (np.median(yv) if yv.size else 140)).mean())   # the horse, relative to the badge's own light
+        if not (0.04 < dark < 0.55): continue
+        if raw[y:y + h, x:x + w].mean() < 0.42 or hsv[y:y + h, x:x + w, 1].mean() < 110: continue   # solid, saturated badge
+        out.append([x0 + x, y0 + y, x0 + x + w, y0 + y + h])
+    return out
+
+class MultiShield:
+    """tracks every badge in the shot; each gets the BYTEFLARE decal on the paint (red) or the carbon (black)"""
+    def __init__(self, **kw):
+        self.tracks = []; self.kw = kw
+    def __call__(self, fr, zone):
+        dets = find_shields(fr, zone)   # normal light, then deep shadow; keep the shadow finds that are new
+        z2 = list(zone); z2[3] = min(z2[3], 760)   # shadow pass: bodywork height only (the tyres below carry yellow marks)
+        for d in find_shields(fr, z2, **self.kw):
+            if all(min(d[2], e[2]) - max(d[0], e[0]) <= 0 or min(d[3], e[3]) - max(d[1], e[1]) <= 0 for e in dets): dets.append(d)
+        for tr in self.tracks: tr["hit"] = None
+        for d in dets:
+            c = ((d[0] + d[2]) / 2, (d[1] + d[3]) / 2)
+            best = None
+            for tr in self.tracks:
+                b = tr["obj"].box; cb = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+                dist = abs(c[0] - cb[0]) + abs(c[1] - cb[1])
+                if dist < 120 and tr["hit"] is None and (best is None or dist < best[0]): best = (dist, tr)
+            if best: best[1]["hit"] = d
+            else:
+                o = ShieldToDecal(); o.box = d; self.tracks.append(dict(obj=o, hit=d, miss=0))
+        keep = []
+        for tr in self.tracks:
+            o = tr["obj"]
+            if tr["hit"] is not None:
+                d = tr["hit"]; tr["miss"] = 0
+                fast = max(abs(p - q) for p, q in zip(o.box, d)) > 8   # bodywork lifting quickly: follow it exactly
+                o.box = d if (fast or d[0] <= 4 or o.box[0] <= 4) else [0.6 * p + 0.4 * q for p, q in zip(o.box, d)]
+            else:
+                tr["miss"] += 1
+                if tr["miss"] > 6: continue
+            keep.append(tr)
+        self.tracks = keep
+        for tr in self.tracks:
+            b = tr["obj"].box
+            bx = [int(max(0, b[0] - 16)), int(max(0, b[1] - 16)), int(min(W, b[2] + 16)), int(min(H, b[3] + 16))]
+            hsv = cv2.cvtColor(fr[bx[1]:bx[3], bx[0]:bx[2]], cv2.COLOR_BGR2HSV)
+            ring = np.ones(hsv.shape[:2], bool); ring[16:-16, 16:-16] = False   # the paint all round the badge
+            rr = hsv[ring]
+            red = rr.size > 0 and float(((rr[:, 1] > 110) & ((rr[:, 0] < 10) | (rr[:, 0] > 165))).mean()) > 0.5
+            if b[2] - b[0] < 30:   # tiny badge: too small to carry lettering, just take its yellow out
+                recolour_yellow(fr, [b[0] - 6, b[1] - 6, b[2] + 6, b[3] + 6], "red" if red else "black")
+            else:
+                tr["obj"].paint(fr, b, "red" if red else "black")
+        return fr
+
+
+def residual_yellow(fr, zone, amin=60):
+    """badge yellow the tracker missed (half hidden behind moving bodywork): take it back to the paint round it"""
+    x0, y0, x1, y1 = [int(v) for v in zone]
+    hsv = cv2.cvtColor(fr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    m = ((hsv[:, :, 0] >= 16) & (hsv[:, :, 0] <= 36) & (hsv[:, :, 1] > 110) & (hsv[:, :, 2] > 60)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)))
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a < amin or w > 160 or h > 160: continue
+        b = [x0 + x - 8, y0 + y - 8, x0 + x + w + 8, y0 + y + h + 8]
+        rg = hsv[max(0, y - 14):y + h + 14, max(0, x - 14):x + w + 14]
+        red = float(((rg[:, :, 1] > 110) & ((rg[:, :, 0] < 10) | (rg[:, :, 0] > 165))).mean()) > 0.25
+        recolour_yellow(fr, b, "red" if red else "black")

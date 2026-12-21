@@ -544,16 +544,15 @@ def read_audio(path, t0, dur, tempo=1.0):
     if tempo < 0.5:   # atempo can't slow below 0.5 (it returned nothing, so slow clips were silent):
         # keep the shot's own sound at natural speed and loop it, with crossfades, to the slowed length
         n = int(round(dur / tempo * SR))
-        src = read_audio(path, t0, max(dur, 1.6))
+        src = read_audio(path, t0, max(dur, 4.0))   # a long window, so the loop isn't heard as a loop
         if not np.any(src): return np.zeros((n, 2), np.float32)
-        xf = int(0.4 * SR); out = src.copy(); w = np.linspace(0, 1, xf)[:, None]
-        rev = False
+        xf = int(min(1.0, len(src) / SR / 4) * SR); out = src.copy()
+        w = np.sin(np.linspace(0, np.pi / 2, xf))[:, None] ** 2   # equal-power-ish crossfade, forward only
         while len(out) < n:
-            seg = src[::-1].copy() if rev else src   # back and forth: no jump at the joins
-            rev = not rev
-            out = np.vstack([out[:-xf], out[-xf:] * (1 - w) + seg[:xf] * w, seg[xf:]])
+            out = np.vstack([out[:-xf], out[-xf:] * np.sqrt(1 - w) + src[:xf] * np.sqrt(w), src[xf:]])
         return out[:n]
-    af = ["-af", f"atempo={tempo}"] if tempo != 1.0 else []
+    # the generated sources are clipped and crackly: de-click and roll off the harsh top before anything else
+    af = ["-af", "adeclick=t=1.5,adeclip,lowpass=f=9000:p=2,alimiter=limit=0.9:level=false" + (f",atempo={tempo}" if tempo != 1.0 else "")]
     r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0, t0):.4f}", "-t", f"{dur:.4f}", "-i", path, "-vn"] + af + ["-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     dur = dur / tempo
     x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
@@ -615,6 +614,8 @@ def build_audio(starts, total_frames):
             x = read_audio(src, a_src - PAD, (b_src - a_src) + 2 * PAD, tempo=o.get("speed", 1.0))
             fl = int(2 * PAD * SR); ramp = np.sin(np.linspace(0, np.pi / 2, fl)) ** 1
             x[:fl] *= ramp[:, None]; x[-fl:] *= ramp[::-1, None]
+            if o["tin"][0] == "black":   # the sound comes up with the picture out of black
+                fb = min(len(x), int((o["tin"][1] / FPS + 0.6) * SR)); x[:fb] *= (np.linspace(0, 1, fb) ** 2)[:, None]
             g = 1.0
             # even out clip levels: quiet generator audio is lifted (bounded), loud clips trimmed
             rms = float(np.sqrt(np.mean(x ** 2)) + 1e-6)
@@ -638,8 +639,14 @@ def build_audio(starts, total_frames):
             # the room carries on under the panel; the shot's own sound is ducked right down
             place(drone(n_s + 0.8, 52), t_out - 0.4, 0.15)
             place(whoosh(0.9, 0.25), t_out + 0.5)
-            amb = read_audio(AUDIO_OF.get(p, p), a, min(4.0, b * o.get("speed", 0.22)) + 0.5)
-            amb = np.tile(amb, (int(np.ceil(n_s * SR / max(1, len(amb)))) + 1, 1))[:int(n_s * SR)]
+            # the steadiest 5 s of the shot's sound near this moment (no gaps), looped forward with long crossfades
+            best = None
+            for off in np.arange(-2.0, 2.01, 0.5):
+                c = read_audio(AUDIO_OF.get(p, p), max(0, a + off), 5.0)
+                fr_ = np.sqrt(np.mean(c[:len(c) // 1200 * 1200].reshape(-1, 1200, 2) ** 2, axis=(1, 2))) + 1e-6
+                score = np.percentile(fr_, 5) / np.median(fr_)
+                if best is None or score > best[0]: best = (score, max(0, a + off))
+            amb = read_audio(AUDIO_OF.get(p, p), best[1], 5.0, tempo=min(0.49, 5.0 / n_s))[:int(n_s * SR)]
             ramp = np.minimum(1, np.arange(len(amb)) / SR / 1.0) * np.minimum(1, (len(amb) - np.arange(len(amb))) / SR / 1.2)
             amb *= float(np.clip(0.02 / (np.sqrt(np.mean(amb ** 2)) + 1e-6), 0, 3))   # ~10 dB under the clips' level
             place(amb * ramp[:, None], t_out, 1.0)
@@ -666,7 +673,7 @@ def build_audio(starts, total_frames):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=20:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
     js = r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1]; m = json.loads(js)
     af = ("lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=20:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
-          "measured_thresh={input_thresh}:offset={target_offset}:linear=true,afade=t=in:d=0.05,alimiter=limit=0.74:level=false").format(**m)
+          "measured_thresh={input_thresh}:offset={target_offset}:linear=true,afade=t=in:d=0.05,aresample=192000,alimiter=limit=0.72:attack=1:release=80:level=false,aresample=48000").format(**m)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af", af, "-ar", str(SR), OUT + ".mix.wav"], check=True)
     # sound bed for the narration mix
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", OUT + ".mix.wav", "-c:a", "flac", OUT[:-4] + "-sfx-bed.flac"], check=True)
