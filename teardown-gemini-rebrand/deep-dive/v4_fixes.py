@@ -13,42 +13,88 @@ K_SHIELD_SIDEPOD = [(8.0, [960, 565, 990, 590]), (10.5, [950, 570, 978, 598]), (
                     (21.5, [480, 515, 690, 585]), (22.0, [445, 398, 655, 472]), (22.5, [410, 255, 620, 336]), (23.0, [370, 85, 580, 170])]
 K_SHIELD_CHASSIS = [(22.5, [470, 598, 625, 658]), (25.0, [250, 578, 468, 658]), (27.0, [0, 545, 210, 620]), (28.0, [0, 525, 60, 548])]
 K18_SHIELD = [(35.5, [0, 350, 90, 470]), (37.0, [0, 340, 155, 470]), (38.5, [0, 340, 245, 455]), (39.8, [35, 340, 268, 462])]
+K18_STICKER = [(34.3, (332, 216)), (34.63, (350, 222)), (34.97, (365, 234)), (35.3, (379, 246)), (36.0, (401, 252)), (37.0, (434, 260)), (37.8, (465, 262)), (38.6, (485, 268)), (39.4, (500, 271)), (39.9, (506, 273))]   # centre
 K_REAR_TYRE = [(2.2, [1520, 520, 1800, 820]), (8.0, [1540, 520, 1820, 820]), (13.5, [1660, 520, 1920, 800]), (16.0, [1680, 500, 1920, 800])]
 K_TYRE = [(2.2, [1110, 690, 95, 148]), (4.5, [1092, 686, 98, 150]), (8.0, [906, 677, 135, 160]), (12.0, [836, 699, 140, 150]),
-          (14.0, [696, 819, 172, 183]), (18.0, [495, 923, 190, 248]), (20.0, [525, 840, 225, 200]), (21.5, [520, 840, 225, 200]),
-          (22.5, [235, 990, 235, 235]), (23.5, [170, 1000, 235, 235])]
+          (14.0, [736, 822, 172, 183]), (16.0, [620, 932, 200, 190]), (17.0, [565, 968, 206, 204]), (18.0, [523, 983, 212, 217]),
+          (18.5, [485, 992, 224, 221]), (19.0, [450, 1000, 237, 225]), (20.0, [443, 1009, 237, 230]), (21.0, [364, 1020, 240, 235]),
+          (21.3, [325, 1040, 240, 245]), (21.7, [303, 1053, 240, 250]), (22.1, [240, 1053, 240, 250]), (22.5, [225, 1055, 240, 250]),
+          (23.3, [135, 1045, 240, 250]), (23.8, [60, 1060, 240, 250]), (24.6, [-60, 1085, 240, 250]), (25.4, [-190, 1105, 240, 250])]   # hub centre (the nut), tyre radii: measured on frames
+
+K_LIFT_BADGE = [(21.5, [631, 548, 696, 620]), (21.75, [617, 500, 680, 573]), (22.0, [600, 442, 663, 519]), (22.25, [584, 380, 646, 459]), (22.5, [566, 310, 629, 392]), (22.75, [547, 236, 611, 320]), (23.0, [527, 152, 591, 240]), (23.25, [505, 62, 570, 152]), (23.5, [480, -34, 546, 58]), (23.65, [470, -78, 536, 13])]   # badge on the lifting bodywork (measured per frame)
 
 def _zone(b, l=240, t=130, r=170, bt=130):
     return [max(0, b[0] - l), max(0, b[1] - t), min(1920, b[2] + r), min(1080, b[3] + bt)]
 
+def track_pt(keys, ts):
+    t = [k[0] for k in keys]; return float(np.interp(ts, t, [k[1][0] for k in keys])), float(np.interp(ts, t, [k[1][1] for k in keys]))
+
+def erase_sticker(fr, c, rx=40, ry=34):
+    """red and yellow pixels of a small sticker around centre c: inpainted from the bracket around it"""
+    x0, y0, x1, y1 = int(c[0] - rx), int(c[1] - ry), int(c[0] + rx), int(c[1] + ry)
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    sub = fr[y0:y1, x0:x1]; h = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
+    m = (((h[..., 0] >= 12) & (h[..., 0] <= 40) & (h[..., 1] > 80) & (h[..., 2] > 50)) |
+         (((h[..., 0] <= 8) | (h[..., 0] >= 168)) & (h[..., 1] > 110) & (h[..., 2] > 50))).astype(np.uint8)
+    if m.sum() < 8: return fr
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    fill = cv2.inpaint(sub, m * 255, 6, cv2.INPAINT_TELEA)
+    a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.5)[..., None]
+    sub[:] = (sub * (1 - a) + fill * a).astype(np.uint8)
+    return fr
+
+def decal_on_lift(fr, ts, state, p):
+    """the lifting bodywork's badge keeps its BYTEFLARE decal all the way out of frame (tracked, drawn on a padded canvas)"""
+    b = fx.track_box(K_LIFT_BADGE, ts)
+    P = 220; big = cv2.copyMakeBorder(fr, P, 0, 0, 0, cv2.BORDER_REFLECT)
+    fx.ShieldToDecal().paint(big, [b[0] - 3, b[1] + P - 3, b[2] + 8, b[3] + P + 3], "red", 1.0)
+    fr[:] = big[P:]
+    ms = state.get((p, "multi"))   # the general tracker must not paint a second (stale) decal on this badge
+    if ms is not None:
+        cb = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        ms.tracks = [t for t in ms.tracks if abs((t["obj"].box[0] + t["obj"].box[2]) / 2 - cb[0]) + abs((t["obj"].box[1] + t["obj"].box[3]) / 2 - cb[1]) > 160]
+    return fr
+
 def fix_K(fr, ts, p, state):
-    if 2.2 <= ts <= 23.5:   # near front tyre: small lettering, then the big curved word above the hub
+    if 2.2 <= ts <= 25.4:   # near front tyre: small lettering, then the big curved word above the hub
         e = fx.track_box(K_TYRE, ts)
-        fx.clean_sidewall(fr, e, r_in=0.0, r_out=1.15)
-        fx.clean_sidewall(fr, e, r_in=0.0, r_out=0.98, k=29, maxlen=110)
+        cx, cy, ax, ay = e
+        x0, y0 = int(max(0, cx - 1.25 * ax)), int(max(0, cy - 1.25 * ay)); x1, y1 = int(min(W, cx + 1.25 * ax)), int(min(H, cy + 1.25 * ay))
+        orig = fr[y0:y1, x0:x1].astype(np.float32).copy() if x1 > x0 and y1 > y0 else None
+        fx.clean_sidewall(fr, e, r_in=0.5, r_out=1.15)
+        fx.clean_sidewall(fr, e, r_in=0.52, r_out=0.98, k=29, maxlen=45, top_only=True)   # rim word; spokes kept
+        fx.flatten_rim_band(fr, e)   # rim word touching the rim edge
+        if orig is not None and ts <= 13.4:   # slow wheel: the per-frame correction is smoothed over time (no strobing)
+            d = fr[y0:y1, x0:x1].astype(np.float32) - orig
+            prev = state.get((p, "tyre_d"))
+            if prev is not None and abs(prev[2] - ts) < 0.1:   # previous correction, shifted to this window
+                pd = cv2.warpAffine(prev[0], np.float32([[1, 0, -(x0 - prev[3][0])], [0, 1, -(y0 - prev[3][1])]]), (x1 - x0, y1 - y0))
+                d = 0.25 * d + 0.75 * pd
+            state[(p, "tyre_d")] = (d, (x1 - x0, y1 - y0), ts, (x0, y0))
+            fr[y0:y1, x0:x1] = np.clip(orig + d, 0, 255).astype(np.uint8)
     if 2.2 <= ts <= 16.0:   # far rear tyre on the right of the frame
         fx.clean_dark_glyphs(fr, [int(v) for v in fx.track_box(K_REAR_TYRE, ts)])
     if 13.0 <= ts <= 21.5:   # the far front tyre in the sidepod close-ups (ring not tracked)
         fx.clean_dark_glyphs(fr, [40, 240, 600, 820])
-    if 7.8 <= ts < 13.0:   # badge small and half behind the tyre: recolour only
-        fx.recolour_yellow(fr, _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16), "red")
-    if p.endswith("N03_s.mp4") and ts >= 26.0:   # badge on the roll-hoop post, left of the engine, with its garbled lettering
-        if ts <= 28.35: state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3))(fr, [0, 150, 700, 760])   # until the panel leaves frame
+    if 7.8 <= ts < 13.4:   # badge small and half behind the tyre: recolour, then the horse and lettering out too
+        b = _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16)
+        cb = fx.track_box(K_SHIELD_SIDEPOD, ts); cb = [cb[0] - 0.45 * (cb[2] - cb[0]), cb[1] - 14, cb[2] + 10, cb[3] + 10]   # lettering runs left
+        fx.erase_marks_on_red(fr, cb)   # badge and its lettering, as red paint
+        fx.recolour_yellow(fr, b, "red")   # any yellow left (badge edge half behind the tyre)
+    if p.endswith("N03_s.mp4") and 21.5 <= ts <= 23.65:   # bodywork lifting fast: its badge on a measured track
+        decal_on_lift(fr, ts, state, p)
+    if p.endswith("N03_s.mp4") and ts >= 21.9:   # chassis badge (and later the roll-hoop post, left of the engine, with its garbled lettering
+        if ts <= 28.35: state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3, left_w=4.6, jump=140))(fr, [0, 150, 700, 760])   # until the panel leaves frame
         fx.erase_yellow_marks(fr, [0, 150, 700, 760])
     if p.endswith("N09.mp4") and ts <= 35.6:     # same post badge as the camera moves on
         state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3))(fr, [0, 0, 700, 600])
         fx.erase_yellow_marks(fr, [0, 0, 700, 600])
     if p.endswith("N03_s.mp4") and ts >= 12.6:   # every badge in frame (bodywork and chassis), each tracked
         state.setdefault((p, "multi"), fx.MultiShield(smin=90, vmin=25))(fr, [0, 0, W, H])   # the chassis badge sits in deep shadow
-    if p.endswith("N18.mp4") and ts >= 35.3:
-        state.setdefault((p, "k18"), fx.ShieldToDecal(smin=70, vmin=40))(fr, _zone(fx.track_box(K18_SHIELD, ts), 60, 120, 160, 120), "black")   # dim badge in this dark shot
-    if p.endswith("N18.mp4") and ts >= 34.5:   # any yellow of the badge left (half out of frame, or ahead of the decal): blacken it
-        z = [int(v) for v in _zone(fx.track_box(K18_SHIELD, max(35.5, ts)), 60, 120, 200, 120)]
-        win = fr[z[1]:z[3], z[0]:z[2]]; hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
-        y = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 40) & (hsv[:, :, 1] > 90) & (hsv[:, :, 2] > 40)).astype(np.uint8)
-        y = cv2.morphologyEx(y, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
-        k = cv2.GaussianBlur(cv2.dilate(y, np.ones((7, 7), np.uint8)).astype(np.float32), (0, 0), 3)[:, :, None]
-        win[:] = (win * (1 - k) + np.float32(14) * k).astype(np.uint8)
+    if p.endswith("N18.mp4") and ts >= 34.3:   # dim badge on black carbon with lettering to its left: painted out as panel
+        state.setdefault((p, "k18"), fx.PanelBadgeEraser(smin=70, vmin=35, keep=4, edge_x=60))(fr, [0, 150, 700, 700])
+    if p.endswith("N18.mp4") and ts >= 34.3:   # small red-and-yellow sticker on the roll-hoop post, the whole shot
+        erase_sticker(fr, track_pt(K18_STICKER, ts))
     return fr
 
 # ---- ending car N13

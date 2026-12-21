@@ -354,7 +354,7 @@ class ShieldToDecal:
         win[:] = np.clip(out, 0, 255).astype(np.uint8)
         return fr
 
-def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14, k=17, maxlen=70):
+def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14, k=17, maxlen=70, top_only=False):
     """tyre-maker lettering on the sidewall ring: find the letter strokes (light, thin, short shapes) inside the ring
     and fill only those pixels from the rubber around them. The long painted stripe is kept."""
     cx, cy, ax, ay = ell
@@ -365,6 +365,7 @@ def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14, k=17, maxlen=70):
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     r = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / ay) ** 2)
     ring = (r > r_in) & (r < r_out)
+    if top_only: ring &= (yy < cy - 0.25 * ay)   # the rim lettering band over the hub only: spokes and hub untouched
     g = cv2.cvtColor(win, cv2.COLOR_BGR2GRAY)
     th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     sat = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)[:, :, 1]
@@ -508,13 +509,14 @@ def erase_yellow_marks(fr, zone, smin=115, vmin=30, amin=100, amax=6000):
     return fr
 
 
-class PanelBadgeEraser:
+class PanelBadgeEraser:  # noqa
     """A yellow badge on black carbon with garbled AI lettering (and a small tricolour) to its left: paint the badge,
     the lettering and the stripe out as plain panel. The badge is found by its yellow; the patch to clean spans from the
     frame's left edge to just past the badge, from a little above it to its foot. Inside that patch every pixel that
     stands out from the dark panel (light text, colour) is masked and inpainted, then panel grain is laid back."""
-    def __init__(self, smin=90, vmin=30, keep=12):
-        self.smin, self.vmin, self.keep = smin, vmin, keep
+    def __init__(self, smin=90, vmin=30, keep=12, edge_x=None, left_w=None, jump=None):
+        self.smin, self.vmin, self.keep, self.edge_x = smin, vmin, keep, edge_x   # edge_x: the badge hugs the frame's left edge
+        self.left_w, self.jump = left_w, jump   # left_w: patch reaches this many badge widths left (else to the frame edge); jump: max move per frame
         self.box, self.miss = None, 0
 
     def __call__(self, fr, zone):
@@ -524,15 +526,34 @@ class PanelBadgeEraser:
         m = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 38) & (hsv[:, :, 1] > self.smin) & (hsv[:, :, 2] > self.vmin)).astype(np.uint8)
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
         n, lab, st, _ = cv2.connectedComponentsWithStats(m)
-        best = max(range(1, n), key=lambda i: st[i][4], default=None)
-        if best is not None and st[best][4] >= 300:
+        def on_carbon(i):   # the ring around the badge must be dark and not red paint
+            bx_, by_, bw_, bh_ = st[i][:4]
+            r0, r1 = max(0, by_ - 14), min(sub.shape[0], by_ + bh_ + 14); c0, c1 = max(0, bx_ - 14), min(sub.shape[1], bx_ + bw_ + 14)
+            hr = hsv[r0:r1, c0:c1]; inside = (lab[r0:r1, c0:c1] == i)
+            ring = cv2.dilate(inside.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & ~inside
+            if not ring.any(): return False
+            red = (((hr[:, :, 0] <= 10) | (hr[:, :, 0] >= 168)) & (hr[:, :, 1] > 90))[ring].mean()
+            return red < 0.25 and np.median(hr[:, :, 2][ring]) < 70
+        def badge_like(i):   # shield-sized and shield-shaped, strongly yellow (the beige floor is not)
+            bx_, by_, bw_, bh_, a_ = st[i]
+            if self.edge_x is not None and bx_ + x0 > self.edge_x: return False
+            cut = bx_ + x0 <= 2   # entering from the left edge: only part of it in frame
+            return a_ <= 14000 and (0.02 if cut else 0.4) < bw_ / max(1, bh_) < 1.4 and float(hsv[:, :, 1][lab == i].mean()) > 100
+        cands = [i for i in range(1, n) if st[i][4] >= (15 if st[i][0] + x0 <= 2 else 300) and badge_like(i) and on_carbon(i)]
+        if self.jump is not None and self.box is None:   # first find: never a blob cut by the frame's left edge
+            cands = [i for i in cands if st[i][0] + x0 > 40]
+        if self.jump is not None and self.box is not None:   # a blob far from the tracked badge is something else
+            pb = self.box; pc = (pb[0] + pb[2] / 2, pb[1] + pb[3] / 2)
+            cands = [i for i in cands if abs(st[i][0] + x0 + st[i][2] / 2 - pc[0]) + abs(st[i][1] + y0 + st[i][3] / 2 - pc[1]) < self.jump]
+        best = max(cands, key=lambda i: st[i][4], default=None)
+        if best is not None:
             bx, by, bw, bh = st[best][:4]
             self.box, self.miss = (bx + x0, by + y0, bw, bh), 0
         else:
             self.miss += 1
             if self.box is None or self.miss > self.keep: return fr
         bx, by, bw, bh = self.box
-        iX0, iY0 = 0, int(by - 0.35 * bh); iX1, iY1 = int(bx + bw + 0.15 * bw), int(by + bh + 0.1 * bh)
+        iX0, iY0 = (0 if self.left_w is None else int(max(0, bx - self.left_w * bw))), int(by - 0.35 * bh); iX1, iY1 = int(bx + bw + 0.15 * bw), int(by + bh + 0.1 * bh)
         M = 40   # margin around the patch so the blend fades out inside the window, never at its edge
         X0, Y0 = max(0, iX0 - M), max(0, iY0 - M); X1, Y1 = min(fr.shape[1], iX1 + M), min(fr.shape[0], iY1 + M)
         if iX1 - iX0 < 20 or iY1 - iY0 < 20 or X1 <= X0 or Y1 <= Y0: return fr
@@ -540,7 +561,8 @@ class PanelBadgeEraser:
         g = cv2.cvtColor(P, cv2.COLOR_BGR2GRAY).astype(np.float32)
         bg = cv2.medianBlur(np.clip(g, 0, 255).astype(np.uint8), 31).astype(np.float32)
         ph = cv2.cvtColor(P, cv2.COLOR_BGR2HSV)
-        mk = ((g - bg > 18) | ((ph[:, :, 1] > 70) & (ph[:, :, 2] > 35))).astype(np.uint8)
+        notred = (ph[:, :, 0] > 10) & (ph[:, :, 0] < 165)   # red bodywork nearby is never touched
+        mk = (((g - bg > 18) & (ph[:, :, 1] < 90)) | ((ph[:, :, 1] > 70) & (ph[:, :, 2] > 35) & notred)).astype(np.uint8)
         yy = np.arange(P.shape[0])[:, None]; xx = np.arange(P.shape[1])[None, :]
         inner = (xx >= iX0 - X0) & (xx < iX1 - X0) & (yy >= iY0 - Y0) & (yy < iY1 - Y0)
         inbadge = inner & (xx >= bx - X0 - 0.1 * bw) & (yy >= by - Y0 - 0.05 * bh)
@@ -567,3 +589,69 @@ class PanelBadgeEraser:
         a = np.maximum(a, cv2.GaussianBlur(mk.astype(np.float32), (0, 0), 2)[:, :, None]) * edge[:, :, None]
         P[:] = np.clip(P * (1 - a) + fill * a, 0, 255).astype(np.uint8)
         return fr
+
+
+def erase_marks_on_red(fr, core, pad=40):
+    """the badge and its lettering (the tracked `core` box) on red paint, replaced by plain paint. The paint inside is a
+    smooth colour surface (quadratic in x, y) fitted to clean red pixels around the core only, so neither the tyre
+    nor the white letters can feed it; tyre and shadow pixels inside the core are left as they are; grain laid back."""
+    x0, y0, x1, y1 = [int(v) for v in core]
+    X0, Y0, X1, Y1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad)
+    if X1 - X0 < 16 or Y1 - Y0 < 16: return fr
+    win = fr[Y0:Y1, X0:X1]
+    f = win.astype(np.float32)
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    red = ((hsv[:, :, 0] <= 10) | (hsv[:, :, 0] >= 168)) & (hsv[:, :, 1] > 90) & (hsv[:, :, 2] > 40)
+    yy, xx = np.mgrid[Y0:Y1, X0:X1].astype(np.float32)
+    inside = (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
+    # what to replace: the marks themselves (yellow shield, white letters, dark horse) where the paint encloses them,
+    # merged into solid blobs; the tyre and shadows beside the badge are never part of it
+    paintish = red | (((hsv[:, :, 0] >= 12) & (hsv[:, :, 0] <= 40)) & (hsv[:, :, 1] > 90))
+    encl = cv2.blur(paintish.astype(np.float32), (25, 25)) > 0.55
+    vloc = cv2.blur(np.where(red, hsv[:, :, 2], 0).astype(np.float32), (31, 31)) / (cv2.blur(red.astype(np.float32), (31, 31)) + 1e-3)
+    marks = (((hsv[:, :, 0] >= 12) & (hsv[:, :, 0] <= 40) & (hsv[:, :, 1] > 90) & (hsv[:, :, 2] > 50)) |
+             ((hsv[:, :, 1] < 70) & (hsv[:, :, 2] > 120)) | (hsv[:, :, 2] < 0.6 * vloc)) & encl & inside
+    mk = cv2.morphologyEx(marks.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+    mk = cv2.dilate(mk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) & cv2.dilate(encl.astype(np.uint8), np.ones((5, 5), np.uint8))
+    m = mk.astype(np.float32)
+    if m.sum() < 30: return fr
+    # the paint surface: fitted to clean red in a ring just around the marks (local shading, no tyre, no letters)
+    ring = cv2.dilate(mk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))).astype(bool) & ~cv2.dilate(mk, np.ones((7, 7), np.uint8)).astype(bool)
+    fit = red & ring & ~((hsv[:, :, 1] < 70) & (hsv[:, :, 2] > 120))
+    if fit.sum() < 150: return fr
+    u, v = (xx - (X0 + X1) / 2) / 100.0, (yy - (Y0 + Y1) / 2) / 100.0
+    A = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], -1)
+    coef, *_ = np.linalg.lstsq(A[fit], f[fit], rcond=None)
+    surf = A @ coef                                  # H x W x 3 smooth paint
+    if m.sum() < 30: return fr
+    hp = f - cv2.GaussianBlur(f, (0, 0), 1.5)
+    sd = float(np.clip(np.std(hp[fit]) * 0.35, 0.3, 1.5))
+    nz = cv2.GaussianBlur(np.random.default_rng(x0 * 3 + y0).normal(0, 1, surf.shape[:2]).astype(np.float32), (0, 0), 0.7)
+    surf += (nz * sd / (nz.std() + 1e-6))[:, :, None]
+    a = cv2.GaussianBlur(m, (0, 0), 2.5)[:, :, None]
+    win[:] = np.clip(f * (1 - a) + surf * a, 0, 255).astype(np.uint8)
+    return fr
+
+
+def flatten_rim_band(fr, ell, r_in=0.25, r_out=0.56, k=13, top=0.05, vmin=105):
+    """the rim lettering just above the hub: its strokes are bright white while the spokes and rim are dark grey, so
+    only bright pixels in that band are replaced by the band's morphological opening (feathered), the same way on
+    every frame, so nothing strobes and the spokes stay"""
+    cx, cy, ax, ay = ell
+    x0, y0 = int(max(0, cx - ax * r_out - 12)), int(max(0, cy - ay * r_out - 12))
+    x1, y1 = int(min(W, cx + ax * r_out + 12)), int(min(H, cy + ay * r_out + 12))
+    if x1 - x0 < 10 or y1 - y0 < 10: return fr
+    win = fr[y0:y1, x0:x1]
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    r = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / ay) ** 2)
+    band = (r > r_in) & (r < r_out) & (yy < cy - top * ay)
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    med = cv2.medianBlur(hsv[:, :, 2], 31).astype(np.int16)
+    bright = (hsv[:, :, 2] > np.maximum(70, np.minimum(vmin, med + 30))) & (hsv[:, :, 1] < 70) & band
+    if bright.sum() < 8: return fr
+    m = cv2.dilate(bright.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))).astype(np.float32)
+    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    op = cv2.GaussianBlur(op, (0, 0), 1.2)
+    a_ = cv2.GaussianBlur(m, (0, 0), 1.2)[:, :, None]
+    win[:] = np.clip(win * (1 - a_) + np.minimum(win, op) * a_, 0, 255).astype(np.uint8)
+    return fr
