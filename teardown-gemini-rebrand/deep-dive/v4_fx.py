@@ -703,11 +703,12 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
     m = np.zeros(r.shape, np.uint8)
     # the painted stripe: long light arcs on the sidewall (found at a lower threshold so its broken tail stays joined);
     # any light shape touching it is part of it and is kept on every frame
-    soft = ((v > med + dv - 10) & (s < 80) & ~red & (r > side[0] - 0.08) & (r < side[1] + 0.04)).astype(np.uint8)
+    soft = ((v > med + dv - 10) & (s < 80) & ~red & (r > rim[0] + 0.15) & (r < side[1] + 0.04)).astype(np.uint8)   # the radii are approximate: look wide
     n, lab, st, _ = cv2.connectedComponentsWithStats(soft)
     stripe = np.zeros_like(soft)
     for i in range(1, n):
         if max(st[i][2], st[i][3]) > 0.3 * ax: stripe[lab == i] = 1   # letters are under 0.2 of the radius
+    rs = float(np.median(r[stripe > 0])) if stripe.any() else None   # the stripe's own circle: its broken pieces stay too
     stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
         cand = (light & (r > a) & (r < b)).astype(np.uint8)
@@ -715,7 +716,7 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
         for i in range(1, n):
             x, y, w, h, ar = st[i]
             if ar < 4 or max(w, h) > lmax * ax: continue   # long arcs: the painted stripe, the rim edge
-            if (a, b) == side and stripe[lab == i].any(): continue
+            if (stripe[lab == i].any() or (rs is not None and abs(float(np.median(r[lab == i])) - rs) < 0.045)): continue
             m[lab == i] = 1
     if m.sum() < 12: return fr
     m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
