@@ -698,14 +698,24 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
     v = hsv[:, :, 2].astype(np.int16); s = hsv[:, :, 1]
     red = cv2.blur(((s > 90) & (v > 50)).astype(np.float32), (31, 31)) > 0.12   # red paint nearby: hands off
     med = cv2.medianBlur(hsv[:, :, 2], 21).astype(np.int16)
-    light = (v > med + dv) & (s < 80) & ~red
+    dark = cv2.blur(hsv[:, :, 2], (35, 35)) < 80   # letters sit on dark rubber / a dark rim; the grey front wing and its lettering do not
+    light = (v > med + dv) & (s < 80) & ~red & dark
     m = np.zeros(r.shape, np.uint8)
+    # the painted stripe: long light arcs on the sidewall (found at a lower threshold so its broken tail stays joined);
+    # any light shape touching it is part of it and is kept on every frame
+    soft = ((v > med + dv - 10) & (s < 80) & ~red & (r > side[0] - 0.08) & (r < side[1] + 0.04)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(soft)
+    stripe = np.zeros_like(soft)
+    for i in range(1, n):
+        if max(st[i][2], st[i][3]) > 0.5 * ax: stripe[lab == i] = 1
+    stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
         cand = (light & (r > a) & (r < b)).astype(np.uint8)
         n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
         for i in range(1, n):
             x, y, w, h, ar = st[i]
             if ar < 4 or max(w, h) > lmax * ax: continue   # long arcs: the painted stripe, the rim edge
+            if (a, b) == side and stripe[lab == i].any(): continue
             m[lab == i] = 1
     if m.sum() < 12: return fr
     m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
