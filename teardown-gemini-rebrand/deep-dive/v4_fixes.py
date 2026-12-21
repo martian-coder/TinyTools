@@ -19,6 +19,8 @@ def _zone(b, l=240, t=130, r=170, bt=130):
 def fix_K(fr, ts, p, state):
     if 2.2 <= ts <= 21.5:
         fx.clean_sidewall(fr, fx.track_box(K_TYRE, ts))
+    if 13.0 <= ts <= 21.5:   # the far front tyre in the sidepod close-ups (ring not tracked)
+        fx.clean_dark_glyphs(fr, [40, 240, 600, 820])
     if 7.8 <= ts < 13.0:   # badge small and half behind the tyre: recolour only
         fx.recolour_yellow(fr, _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16), "red")
     if 13.0 <= ts <= 23.3:

@@ -375,3 +375,26 @@ def clean_sidewall(fr, ell, r_in=0.5, r_out=1.14):
     k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3)[:, :, None]
     win[:] = np.clip(win * (1 - k) + np.minimum(win, op) * k, 0, 255).astype(np.uint8)
     return fr
+
+def clean_dark_glyphs(fr, box, dark=70):
+    """light glyph-sized marks sitting on dark rubber inside box (a tyre whose ring isn't tracked): fill from the rubber"""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    win = fr[y0:y1, x0:x1]
+    g = cv2.cvtColor(win, cv2.COLOR_BGR2GRAY)
+    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19)))
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    op = cv2.morphologyEx(win, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    local = cv2.cvtColor(op, cv2.COLOR_BGR2GRAY)
+    satl = cv2.blur(hsv[:, :, 1].astype(np.float32), (41, 41))
+    cand = ((th > 18) & (hsv[:, :, 1] < 80) & (satl < 55) & (cv2.blur(local, (31, 31)) < dark)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
+    m = np.zeros_like(cand)
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if 8 <= a <= 1400 and max(w, h) <= 60: m[lab == i] = 1
+    if m.sum() < 20: return fr
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.3)[:, :, None]
+    win[:] = np.clip(win * (1 - k) + np.minimum(win, cv2.GaussianBlur(op, (0, 0), 2)) * k, 0, 255).astype(np.uint8)
+    return fr
