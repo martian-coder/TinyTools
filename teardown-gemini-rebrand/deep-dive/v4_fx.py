@@ -707,7 +707,7 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
     n, lab, st, _ = cv2.connectedComponentsWithStats(soft)
     stripe = np.zeros_like(soft)
     for i in range(1, n):
-        if max(st[i][2], st[i][3]) > 0.5 * ax: stripe[lab == i] = 1
+        if max(st[i][2], st[i][3]) > 0.3 * ax: stripe[lab == i] = 1   # letters are under 0.2 of the radius
     stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
         cand = (light & (r > a) & (r < b)).astype(np.uint8)
