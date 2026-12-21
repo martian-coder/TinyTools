@@ -481,6 +481,8 @@ def main():
     total = T
     if PREVIEW: total = min(total, int(PREVIEW * FPS))
     print("total %.2f s, %d frames" % (T / FPS, T))
+    if "--audio-only" in sys.argv:   # sound for parts rendered separately and joined into OUT.video.mp4
+        build_audio(starts, T); return
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                             "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.from%s.mp4" % sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else (".video.from0.mp4" if "--stop" in sys.argv else ".video.mp4"))], stdin=subprocess.PIPE)
     RES = int(sys.argv[sys.argv.index("--resume") + 1]) if "--resume" in sys.argv else 0
@@ -539,6 +541,18 @@ def main():
 
 # ---------------------------------------------------------------- sound
 def read_audio(path, t0, dur, tempo=1.0):
+    if tempo < 0.5:   # atempo can't slow below 0.5 (it returned nothing, so slow clips were silent):
+        # keep the shot's own sound at natural speed and loop it, with crossfades, to the slowed length
+        n = int(round(dur / tempo * SR))
+        src = read_audio(path, t0, max(dur, 1.6))
+        if not np.any(src): return np.zeros((n, 2), np.float32)
+        xf = int(0.4 * SR); out = src.copy(); w = np.linspace(0, 1, xf)[:, None]
+        rev = False
+        while len(out) < n:
+            seg = src[::-1].copy() if rev else src   # back and forth: no jump at the joins
+            rev = not rev
+            out = np.vstack([out[:-xf], out[-xf:] * (1 - w) + seg[:xf] * w, seg[xf:]])
+        return out[:n]
     af = ["-af", f"atempo={tempo}"] if tempo != 1.0 else []
     r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0, t0):.4f}", "-t", f"{dur:.4f}", "-i", path, "-vn"] + af + ["-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     dur = dur / tempo
@@ -622,12 +636,13 @@ def build_audio(starts, total_frames):
                 place(whoosh(0.8, 0.35), t_out - 0.2)
         elif k == "explain":
             # the room carries on under the panel; the shot's own sound is ducked right down
-            place(drone(n_s + 0.8, 52), t_out - 0.4, 0.22)
+            place(drone(n_s + 0.8, 52), t_out - 0.4, 0.15)
             place(whoosh(0.9, 0.25), t_out + 0.5)
             amb = read_audio(AUDIO_OF.get(p, p), a, min(4.0, b * o.get("speed", 0.22)) + 0.5)
             amb = np.tile(amb, (int(np.ceil(n_s * SR / max(1, len(amb)))) + 1, 1))[:int(n_s * SR)]
             ramp = np.minimum(1, np.arange(len(amb)) / SR / 1.0) * np.minimum(1, (len(amb) - np.arange(len(amb))) / SR / 1.2)
-            place(amb * ramp[:, None], t_out, 0.18)
+            amb *= float(np.clip(0.02 / (np.sqrt(np.mean(amb ** 2)) + 1e-6), 0, 3))   # ~10 dB under the clips' level
+            place(amb * ramp[:, None], t_out, 1.0)
         elif k == "card":
             place(whoosh(1.2, 0.7), t_out - 0.5); place(sub_hit(1.8, 44), t_out + 0.05, 0.9); place(drone(n_s + 0.8, 49), t_out, 0.8)
     # a low room bed under chapter two and the ending, so nothing drops to silence
@@ -648,9 +663,9 @@ def build_audio(starts, total_frames):
     with wave.open(tmp, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes((np.clip(np.tanh(mix * 0.9) * 0.95, -1, 1) * 32767).astype(np.int16).tobytes())
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=9:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=20:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
     js = r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1]; m = json.loads(js)
-    af = ("lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=9:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
+    af = ("lowpass=f=17000,acompressor=threshold=0.1:ratio=3:attack=15:release=250:makeup=1,loudnorm=I=-15:TP=-1.5:LRA=20:measured_I={input_i}:measured_TP={input_tp}:measured_LRA={input_lra}:"
           "measured_thresh={input_thresh}:offset={target_offset}:linear=true,afade=t=in:d=0.05,alimiter=limit=0.74:level=false").format(**m)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af", af, "-ar", str(SR), OUT + ".mix.wav"], check=True)
     # sound bed for the narration mix
