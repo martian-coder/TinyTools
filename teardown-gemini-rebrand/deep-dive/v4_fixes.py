@@ -116,7 +116,7 @@ def fix_K(fr, ts, p, state):
         fx.flatten_white_text(fr, [0, 280, 340, 455])   # stops above the cockpit rim's roundel
     if p.endswith("N03_s.mp4") and ts >= 21.6:   # chassis badge (and later the roll-hoop post, left of the engine, with its garbled lettering
         pe = state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3, left_w=4.6, jump=140))
-        if pe.box is None and 21.85 <= ts < 22.1:   # the lettering shows from under the lifting bodywork before its badge can be found: seed it
+        if 21.85 <= ts < 22.1 and (pe.box is None or pe.miss > 0):   # every frame of this stretch: found badge, or its measured place   # the lettering shows from under the lifting bodywork before its badge can be found: seed it
             pe.box, pe.miss = (int(628 + (22.02 - ts) * 58), int(626 + (22.02 - ts) * 31), 64, 63), 0
         if ts <= 28.35: pe(fr, [0, 150, 700, 760])   # until the panel leaves frame
         fx.erase_yellow_marks(fr, [0, 150, 700, 760], hmin=19)   # true yellow only: the copper strip stays
