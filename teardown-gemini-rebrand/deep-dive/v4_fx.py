@@ -320,7 +320,7 @@ class ShieldToDecal:
         self.box = b
         return self.paint(fr, b, on)
 
-    def paint(self, fr, b, on="red", decal_alpha=1.0):
+    def paint(self, fr, b, on="red", decal_alpha=1.0, fit=False):
         sx0, sy0, sx1, sy1 = b; sw, sh = sx1 - sx0, sy1 - sy0
         rx0, ry0 = int(max(0, sx0 - self.text_left * sw)), int(max(0, sy0 - 0.32 * sh))
         rx1, ry1 = int(min(W, sx1 + 0.12 * sw)), int(min(H, sy1 + 0.12 * sh))
@@ -334,6 +334,12 @@ class ShieldToDecal:
         m[occl > 0] = 0
         base = cv2.inpaint(win, m, 9, cv2.INPAINT_TELEA)
         base = cv2.GaussianBlur(base, (0, 0), 2.0)
+        if fit and on == "red":   # fill drawn from the red paint only: grey rods and dark gaps beside the decal are no source
+            hw = hsv_w
+            notpaint = ~((((hw[:, :, 0] <= 10) | (hw[:, :, 0] >= 165)) & (hw[:, :, 1] > 90) & (hw[:, :, 2] > 40)))
+            src_mask = np.maximum(m, (cv2.dilate(notpaint.astype(np.uint8), np.ones((5, 5), np.uint8)) * 255))
+            if (src_mask == 0).sum() > 200:
+                base = cv2.GaussianBlur(cv2.inpaint(win, src_mask.astype(np.uint8), 15, cv2.INPAINT_TELEA), (0, 0), 3.0)
         mk = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 3)[:, :, None]
         out = win.astype(np.float32) * (1 - mk) + base.astype(np.float32) * mk
         if decal_alpha <= 0:   # paint-out only
@@ -563,7 +569,7 @@ class PanelBadgeEraser:  # noqa
         bg = cv2.medianBlur(np.clip(g, 0, 255).astype(np.uint8), 31).astype(np.float32)
         ph = cv2.cvtColor(P, cv2.COLOR_BGR2HSV)
         notred = (ph[:, :, 0] > 10) & (ph[:, :, 0] < 165)   # red bodywork nearby is never touched
-        mk = (((g - bg > 18) & (ph[:, :, 1] < 90)) | ((ph[:, :, 1] > 70) & (ph[:, :, 2] > 35) & notred)).astype(np.uint8)
+        mk = (((g - bg > (9 if self.left_w is not None else 18)) & (ph[:, :, 1] < 90)) | ((ph[:, :, 1] > 70) & (ph[:, :, 2] > 35) & notred)).astype(np.uint8)
         yy = np.arange(P.shape[0])[:, None]; xx = np.arange(P.shape[1])[None, :]
         inner = (xx >= iX0 - X0) & (xx < iX1 - X0) & (yy >= iY0 - Y0) & (yy < iY1 - Y0)
         inbadge = inner & (xx >= bx - X0 - 0.1 * bw) & (yy >= by - Y0 - 0.05 * bh)

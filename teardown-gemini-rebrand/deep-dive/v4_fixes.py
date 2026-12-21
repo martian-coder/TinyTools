@@ -49,7 +49,7 @@ def decal_on_lift(fr, ts, state, p):
     """the lifting bodywork's badge keeps its BYTEFLARE decal all the way out of frame (tracked, drawn on a padded canvas)"""
     b = fx.track_box(K_LIFT_BADGE, ts)
     P = 220; big = cv2.copyMakeBorder(fr, P, 0, 0, 0, cv2.BORDER_REFLECT)
-    fx.ShieldToDecal().paint(big, [b[0] - 3, b[1] + P - 3, b[2] + 8, b[3] + P + 3], "red", 1.0)
+    fx.ShieldToDecal().paint(big, [b[0] - 3, b[1] + P - 3, b[2] + 8, b[3] + P + 3], "red", 1.0, fit=True)
     fr[:] = big[P:]
     ms = state.get((p, "multi"))   # the general tracker must not paint a second (stale) decal on this badge
     if ms is not None:
@@ -113,9 +113,12 @@ def fix_K(fr, ts, p, state):
         kz = [int(max(0, b[0] - 3.6 * w_)), int(max(0, b[1] - 40)), int(min(W, b[2] + 30)), int(min(H, b[3] + 30))]
         if kz[3] > kz[1] and kz[2] > kz[0]: keep = (kz, fr[kz[1]:kz[3], kz[0]:kz[2]].copy())
     if p.endswith("N03_s.mp4") and 22.4 <= ts <= 27.0:   # far front tyre, top left: its light lettering
-        fx.flatten_white_text(fr, [0, 280, 340, 500])
+        fx.flatten_white_text(fr, [0, 280, 340, 455])   # stops above the cockpit rim's roundel
     if p.endswith("N03_s.mp4") and ts >= 21.6:   # chassis badge (and later the roll-hoop post, left of the engine, with its garbled lettering
-        if ts <= 28.35: state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3, left_w=4.6, jump=140))(fr, [0, 150, 700, 760])   # until the panel leaves frame
+        pe = state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3, left_w=4.6, jump=140))
+        if pe.box is None and 21.85 <= ts < 22.1:   # the lettering shows from under the lifting bodywork before its badge can be found: seed it
+            pe.box, pe.miss = (int(628 + (22.02 - ts) * 58), int(626 + (22.02 - ts) * 31), 64, 63), 0
+        if ts <= 28.35: pe(fr, [0, 150, 700, 760])   # until the panel leaves frame
         fx.erase_yellow_marks(fr, [0, 150, 700, 760], hmin=19)   # true yellow only: the copper strip stays
     if p.endswith("N09.mp4") and ts <= 35.6:     # the red-and-yellow sticker on the roll-hoop post, on its measured track
         erase_sticker(fr, track_pt(K9_STICKER, ts), rx=40, ry=44, deep=True)
