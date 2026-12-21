@@ -22,6 +22,8 @@ K_TYRE = [(2.2, [1110, 690, 95, 148]), (4.5, [1092, 686, 98, 150]), (8.0, [906, 
           (21.3, [325, 1040, 240, 245]), (21.7, [303, 1053, 240, 250]), (22.1, [240, 1053, 240, 250]), (22.5, [225, 1055, 240, 250]),
           (23.3, [135, 1045, 240, 250]), (23.8, [60, 1060, 240, 250]), (24.6, [-60, 1085, 240, 250]), (25.4, [-190, 1105, 240, 250])]   # hub centre (the nut), tyre radii: measured on frames
 
+from k_hub import K_HUB
+
 K_LIFT_BADGE = [(21.5, [631, 548, 696, 620]), (21.75, [617, 500, 680, 573]), (22.0, [600, 442, 663, 519]), (22.25, [584, 380, 646, 459]), (22.5, [566, 310, 629, 392]), (22.75, [547, 236, 611, 320]), (23.0, [527, 152, 591, 240]), (23.25, [505, 62, 570, 152]), (23.5, [480, -34, 546, 58]), (23.65, [470, -78, 536, 13])]   # badge on the lifting bodywork (measured per frame)
 
 def _zone(b, l=240, t=130, r=170, bt=130):
@@ -82,22 +84,10 @@ def erase_stickers_on_metal(fr, zone, amin=25, amax=4000):
     return fr
 
 def fix_K(fr, ts, p, state):
-    if 2.2 <= ts <= 25.4:   # near front tyre: small lettering, then the big curved word above the hub
-        e = fx.track_box(K_TYRE, ts)
-        cx, cy, ax, ay = e
-        x0, y0 = int(max(0, cx - 1.25 * ax)), int(max(0, cy - 1.25 * ay)); x1, y1 = int(min(W, cx + 1.25 * ax)), int(min(H, cy + 1.25 * ay))
-        orig = fr[y0:y1, x0:x1].astype(np.float32).copy() if x1 > x0 and y1 > y0 else None
-        fx.clean_sidewall(fr, e, r_in=0.5, r_out=1.15)
-        fx.clean_sidewall(fr, e, r_in=0.52, r_out=0.98, k=29, maxlen=45, top_only=True)   # rim word; spokes kept
-        fx.flatten_rim_band(fr, e)   # rim word touching the rim edge
-        if orig is not None and ts <= 13.4:   # slow wheel: the per-frame correction is smoothed over time (no strobing)
-            d = fr[y0:y1, x0:x1].astype(np.float32) - orig
-            prev = state.get((p, "tyre_d"))
-            if prev is not None and abs(prev[2] - ts) < 0.1:   # previous correction, shifted to this window
-                pd = cv2.warpAffine(prev[0], np.float32([[1, 0, -(x0 - prev[3][0])], [0, 1, -(y0 - prev[3][1])]]), (x1 - x0, y1 - y0))
-                d = 0.25 * d + 0.75 * pd
-            state[(p, "tyre_d")] = (d, (x1 - x0, y1 - y0), ts, (x0, y0))
-            fr[y0:y1, x0:x1] = np.clip(orig + d, 0, 255).astype(np.uint8)
+    if 2.2 <= ts <= 25.4:   # near front tyre: sidewall lettering and the rim word, on the hub tracked frame by frame
+        e = list(fx.track_box(K_TYRE, ts))
+        if K_HUB[0][0] <= ts <= K_HUB[-1][0]: e[0], e[1] = track_pt(K_HUB, ts)
+        fx.kill_tyre_letters(fr, e)
     if 2.2 <= ts <= 16.0:   # far rear tyre on the right of the frame
         fx.clean_dark_glyphs(fr, [int(v) for v in fx.track_box(K_REAR_TYRE, ts)])
     if 13.0 <= ts <= 21.5:   # the far front tyre in the sidepod close-ups (ring not tracked)

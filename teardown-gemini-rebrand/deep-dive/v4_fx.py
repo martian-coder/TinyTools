@@ -679,3 +679,38 @@ def flatten_white_text(fr, box, dmax=75):
     a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.5)[..., None]
     sub[:] = (sub * (1 - a) + fill * a).astype(np.uint8)
     return fr
+
+
+def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=0):
+    """tyre-maker lettering on the sidewall and the wheel-maker word on the rim, on a hub-tracked ellipse.
+    Letter pixels = clearly lighter than the local rubber/rim (median), unsaturated, in short shapes (the long
+    painted stripe and the rim edge are kept). Anything with red paint around it (bodywork, the front wing and its
+    BYTEFLARE lettering) is never touched. Letters are inpainted from the rubber around them and feathered."""
+    cx, cy, ax, ay = ell
+    ro = side[1] + 0.04
+    x0, y0 = int(max(0, cx - ax * ro - 14)), int(max(0, cy - ay * ro - 14))
+    x1, y1 = int(min(W, cx + ax * ro + 14)), int(min(H, cy + ay * ro + 14))
+    if x1 - x0 < 20 or y1 - y0 < 20: return fr
+    win = fr[y0:y1, x0:x1]
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    r = np.sqrt(((xx - cx) / ax) ** 2 + ((yy - cy) / ay) ** 2)
+    hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+    v = hsv[:, :, 2].astype(np.int16); s = hsv[:, :, 1]
+    red = cv2.blur(((s > 90) & (v > 50)).astype(np.float32), (31, 31)) > 0.12   # red paint nearby: hands off
+    med = cv2.medianBlur(hsv[:, :, 2], 21).astype(np.int16)
+    light = (v > med + dv) & (s < 80) & ~red
+    m = np.zeros(r.shape, np.uint8)
+    for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
+        cand = (light & (r > a) & (r < b)).astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
+        for i in range(1, n):
+            x, y, w, h, ar = st[i]
+            if ar < 4 or max(w, h) > lmax * ax: continue   # long arcs: the painted stripe, the rim edge
+            m[lab == i] = 1
+    if m.sum() < 12: return fr
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    filled = cv2.inpaint(win, m * 255, 7, cv2.INPAINT_TELEA).astype(np.float32)
+    filled += np.random.default_rng(seed).normal(0, 1.4, filled.shape[:2])[:, :, None]
+    k = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.4)[:, :, None]
+    win[:] = np.clip(win * (1 - k) + np.minimum(win.astype(np.float32), filled) * k, 0, 255).astype(np.uint8)
+    return fr
