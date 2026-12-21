@@ -682,10 +682,10 @@ def flatten_white_text(fr, box, dmax=75):
 
 
 def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=0):
-    """tyre-maker lettering on the sidewall and the wheel-maker word on the rim, on a hub-tracked ellipse.
-    Letter pixels = clearly lighter than the local rubber/rim (median), unsaturated, in short shapes (the long
-    painted stripe and the rim edge are kept). Anything with red paint around it (bodywork, the front wing and its
-    BYTEFLARE lettering) is never touched. Letters are inpainted from the rubber around them and feathered."""
+    """Erase tyre-maker text on a wheel: light, unsaturated marks in two fixed zones
+    of the tracked ellipse, the sidewall below the hub (r side) and the rim ring above it (r rim).
+    The side arcs, where the white compound stripe runs, are left alone, so the result is the
+    same on every frame. Red bodywork and its BYTEFLARE lettering are never touched."""
     cx, cy, ax, ay = ell
     ro = side[1] + 0.04
     x0, y0 = int(max(0, cx - ax * ro - 14)), int(max(0, cy - ay * ro - 14))
@@ -700,26 +700,17 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
     med = cv2.medianBlur(hsv[:, :, 2], 21).astype(np.int16)
     dark = cv2.blur(hsv[:, :, 2], (35, 35)) < 80   # letters sit on dark rubber / a dark rim; the grey front wing and its lettering do not
     light = (v > med + dv) & (s < 80) & ~red & dark
-    m = np.zeros(r.shape, np.uint8)
-    # the painted stripe: long light arcs on the sidewall (found at a lower threshold so its broken tail stays joined);
-    # any light shape touching it is part of it and is kept on every frame
-    soft = ((v > med + dv - 10) & (s < 80) & ~red & (r > rim[0] + 0.15) & (r < side[1] + 0.04)).astype(np.uint8)   # the radii are approximate: look wide
-    n, lab, st, _ = cv2.connectedComponentsWithStats(soft)
-    stripe = np.zeros_like(soft)
-    longs = [(float(np.median(r[lab == i])), i) for i in range(1, n) if max(st[i][2], st[i][3]) > 0.3 * ax]   # letters are under 0.2 of the radius
-    rs = max(longs)[0] if longs else None   # the stripe is the outermost long arc (the rim's edge ring is further in)
-    for ri, i in longs:
-        if ri > rs - 0.06: stripe[lab == i] = 1   # the stripe's own circle: its broken pieces stay too
-    stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
-    for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
-        cand = (light & (r > a) & (r < b)).astype(np.uint8)
-        n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
-        for i in range(1, n):
-            x, y, w, h, ar = st[i]
-            if ar < 4 or max(w, h) > lmax * ax: continue   # long arcs: the painted stripe, the rim edge
-            if stripe[lab == i].any() and max(w, h) >= 2.5 * min(w, h): continue   # a broken-off piece of the stripe (long, thin, right next to it); round letters are not
-            if stripe[lab == i].sum() > 0.6 * ar: continue   # inside the stripe's own band
-            m[lab == i] = 1
+    # The wheel does not turn in these shots, so each mark keeps its place around the hub: the tyre-maker word sits
+    # on the sidewall below the hub, the wheel-maker word on the rim above it, the painted stripe runs down the sides.
+    # Everything light in those two zones goes on every frame (no per-frame shape test, so nothing flickers);
+    # the sides, where the stripe is, are never touched.
+    th = np.degrees(np.arctan2(yy - cy, xx - cx))   # 0 = right, +90 = down (image y)
+    low = (th > 48) & (th < 132) & (r > side[0]) & (r < side[1])
+    top = (th > -162) & (th < -18) & (r > rim[0]) & (r < rim[1])
+    m = (light & (low | top)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    for i in range(1, n):
+        if st[i][4] < 4: m[lab == i] = 0
     if m.sum() < 12: return fr
     m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
     filled = cv2.inpaint(win, m * 255, 7, cv2.INPAINT_TELEA).astype(np.float32)
