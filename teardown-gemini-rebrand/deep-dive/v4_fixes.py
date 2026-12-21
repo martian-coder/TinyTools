@@ -55,6 +55,30 @@ def decal_on_lift(fr, ts, state, p):
         ms.tracks = [t for t in ms.tracks if abs((t["obj"].box[0] + t["obj"].box[2]) / 2 - cb[0]) + abs((t["obj"].box[1] + t["obj"].box[3]) / 2 - cb[1]) > 160]
     return fr
 
+def erase_stickers_on_metal(fr, zone, amin=25, amax=4000):
+    """small red/orange pseudo-logo stickers on bare aluminium: each blob whose surroundings are grey metal is inpainted"""
+    x0, y0, x1, y1 = [int(v) for v in zone]
+    sub = fr[y0:y1, x0:x1]; h = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
+    m = ((((h[..., 0] <= 22) | (h[..., 0] >= 165)) & (h[..., 1] > 60) & (h[..., 2] > 60))).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    mk = np.zeros_like(m)
+    for i in range(1, n):
+        x, y, w, hh, a = st[i]
+        if not (amin <= a <= amax) or w > 120 or hh > 120: continue
+        r0, r1, c0, c1 = max(0, y - 14), min(sub.shape[0], y + hh + 14), max(0, x - 14), min(sub.shape[1], x + w + 14)
+        inside = lab[r0:r1, c0:c1] == i
+        ring = cv2.dilate(inside.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool) & ~inside
+        hr = h[r0:r1, c0:c1]
+        if ring.any() and np.median(hr[..., 1][ring]) < 45 and np.median(hr[..., 2][ring]) > 90:   # on light grey metal
+            mk[lab == i] = 1
+    if mk.sum() == 0: return fr
+    mk = cv2.dilate(mk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+    fill = cv2.inpaint(sub, mk * 255, 7, cv2.INPAINT_TELEA)
+    a = cv2.GaussianBlur(mk.astype(np.float32), (0, 0), 2.0)[..., None]
+    sub[:] = (sub * (1 - a) + fill * a).astype(np.uint8)
+    return fr
+
 def fix_K(fr, ts, p, state):
     if 2.2 <= ts <= 25.4:   # near front tyre: small lettering, then the big curved word above the hub
         e = fx.track_box(K_TYRE, ts)
@@ -95,6 +119,8 @@ def fix_K(fr, ts, p, state):
         state.setdefault((p, "k18"), fx.PanelBadgeEraser(smin=70, vmin=35, keep=4, edge_x=60))(fr, [0, 150, 700, 700])
     if p.endswith("N18.mp4") and ts >= 34.3:   # small red-and-yellow sticker on the roll-hoop post, the whole shot
         erase_sticker(fr, track_pt(K18_STICKER, ts))
+    if p.endswith("N11.mp4") and ts >= 34.9:   # AIRFLOW close-up: AI pseudo-logo stickers on the cam cover
+        erase_stickers_on_metal(fr, [0, 0, W, H])
     return fr
 
 # ---- ending car N13
