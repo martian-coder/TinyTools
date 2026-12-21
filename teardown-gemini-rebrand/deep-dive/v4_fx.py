@@ -492,12 +492,12 @@ def residual_yellow(fr, zone, amin=60):
         recolour_yellow(fr, b, "red" if red else "black")
 
 
-def erase_yellow_marks(fr, zone, smin=115, vmin=30, amin=100, amax=6000):
+def erase_yellow_marks(fr, zone, smin=115, vmin=30, amin=100, amax=6000, hmin=14):
     """strongly yellow marks (a badge on a post or bracket) painted out from the surface around them"""
     x0, y0, x1, y1 = [int(v) for v in zone]
     sub = fr[y0:y1, x0:x1]
     hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
-    m = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 38) & (hsv[:, :, 1] > smin) & (hsv[:, :, 2] > vmin)).astype(np.uint8)
+    m = ((hsv[:, :, 0] >= hmin) & (hsv[:, :, 0] <= 38) & (hsv[:, :, 1] > smin) & (hsv[:, :, 2] > vmin)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     keep = np.zeros_like(m)
@@ -536,11 +536,11 @@ class PanelBadgeEraser:  # noqa
             return red < 0.25 and np.median(hr[:, :, 2][ring]) < 70
         def badge_like(i):   # shield-sized and shield-shaped, strongly yellow (the beige floor is not)
             bx_, by_, bw_, bh_, a_ = st[i]
-            if self.edge_x is not None and bx_ + x0 > self.edge_x: return False
+            if self.edge_x is not None and self.box is None and bx_ + x0 > self.edge_x: return False   # first find only
             cut = bx_ + x0 <= 2   # entering from the left edge: only part of it in frame
             return a_ <= 14000 and (0.02 if cut else 0.4) < bw_ / max(1, bh_) < 1.4 and float(hsv[:, :, 1][lab == i].mean()) > 100
         cands = [i for i in range(1, n) if st[i][4] >= (15 if st[i][0] + x0 <= 2 else 300) and badge_like(i) and on_carbon(i)]
-        if self.jump is not None and self.box is None:   # first find: never a blob cut by the frame's left edge
+        if self.jump is not None and self.box is None and self.edge_x is None:   # first find: never a blob cut by the frame's left edge
             cands = [i for i in cands if st[i][0] + x0 > 40]
         if self.jump is not None and self.box is not None:   # a blob far from the tracked badge is something else
             pb = self.box; pc = (pb[0] + pb[2] / 2, pb[1] + pb[3] / 2)
@@ -551,7 +551,8 @@ class PanelBadgeEraser:  # noqa
             self.box, self.miss = (bx + x0, by + y0, bw, bh), 0
         else:
             self.miss += 1
-            if self.box is None or self.miss > self.keep: return fr
+            if self.box is not None and self.miss > self.keep: self.box = None   # lost: find it afresh, never hold a stale place
+            if self.box is None: return fr
         bx, by, bw, bh = self.box
         iX0, iY0 = (0 if self.left_w is None else int(max(0, bx - self.left_w * bw))), int(by - 0.35 * bh); iX1, iY1 = int(bx + bw + 0.15 * bw), int(by + bh + 0.1 * bh)
         M = 40   # margin around the patch so the blend fades out inside the window, never at its edge
@@ -654,4 +655,21 @@ def flatten_rim_band(fr, ell, r_in=0.25, r_out=0.56, k=13, top=0.05, vmin=105):
     op = cv2.GaussianBlur(op, (0, 0), 1.2)
     a_ = cv2.GaussianBlur(m, (0, 0), 1.2)[:, :, None]
     win[:] = np.clip(win * (1 - a_) + np.minimum(win, op) * a_, 0, 255).astype(np.uint8)
+    return fr
+
+
+def flatten_white_text(fr, box, dmax=75):
+    """light lettering on a dark tyre: pixels much brighter than the dark rubber around them are painted out"""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    if x1 - x0 < 10 or y1 - y0 < 10: return fr
+    sub = fr[y0:y1, x0:x1]; hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV); v = hsv[:, :, 2]
+    med = cv2.medianBlur(v, 31)
+    m = ((v.astype(np.int16) > med.astype(np.int16) + 30) & (hsv[:, :, 1] < 70) & (med < dmax)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    if m.sum() < 20: return fr
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    fill = cv2.inpaint(sub, m * 255, 6, cv2.INPAINT_TELEA)
+    a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.5)[..., None]
+    sub[:] = (sub * (1 - a) + fill * a).astype(np.uint8)
     return fr
