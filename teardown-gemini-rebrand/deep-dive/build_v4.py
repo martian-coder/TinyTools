@@ -20,15 +20,20 @@ import v4_fx as fx
 
 SP = "/tmp/claude-0/s/199483887476/scratchpad/deep"
 CL = "/tmp/claude-0/s/199483887476/scratchpad/clips/clean/"
-REPO = "/home/user/TinyTools/teardown-gemini-rebrand/"
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/"
 V2 = REPO + "renders/byteflare-v12-teardown-master-v2.mp4"
 WM = "/tmp/claude-0/s/199483887476/scratchpad/clips/v2/wm-1080.png"
+# Off this machine (Colab): BF_ASSETS = folder holding clean/, hd/, wm-1080.png and fonts/ (see colab/README.md);
+# BF_SRC1080 = folder of GPU-upscaled 1080p garage clips, used in place of the 720p ones with no extra sharpening.
+ASSETS = os.environ.get("BF_ASSETS")
+if ASSETS: SP, WM = ASSETS, ASSETS + "/wm-1080.png"
+SRC1080 = os.environ.get("BF_SRC1080")
 FPS, W, H, SR = 24, 1920, 1080, 48000
 OUT = sys.argv[1]
 PREVIEW = float(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
 
-FD = "/usr/share/fonts/opentype/inter/"
-MONO = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-"
+FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
+MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
 _fc = {}
 def font(n, s):
     k = (n, s)
@@ -181,8 +186,15 @@ K, K9, K11, K18 = D + "N03_s.mp4", D + "N09.mp4", D + "N11.mp4", D + "N18.mp4"  
 N13, N16 = D + "N13.mp4", D + "N16_s.mp4"
 N05H, N14H, N13H = SP + "/hd/N05_hd.mp4", SP + "/hd/N14_hd.mp4", SP + "/hd/N13_hd.mp4"
 N03 = K
+if SRC1080:
+    U = SRC1080.rstrip("/") + "/"
+    K, K9, K11, K18, N16 = U + "N03_s.mp4", U + "N09.mp4", U + "N11.mp4", U + "N18.mp4", U + "N16_s.mp4"
+    N03 = K
+    HD_SRC.update([K, K9, K11, K18, N16])
 HD_SRC.update([V2, N05H, N14H, N13H])
 AUDIO_OF = {N05H: D + "N05_s.mp4", N14H: D + "N14_s.mp4", N13H: N13}
+if SRC1080:   # the upscaled files may carry no sound: the garage clips' audio still comes from the originals
+    AUDIO_OF.update({K: D + "N03_s.mp4", K9: D + "N09.mp4", K11: D + "N11.mp4", K18: D + "N18.mp4", N16: D + "N16_s.mp4"})
 LAB_HD = {N05H, N14H}
 TEL_RUN = dict(gear="N", oil=(96, 118), water=(84, 98))
 KSET = {K, K9, K11, K18}

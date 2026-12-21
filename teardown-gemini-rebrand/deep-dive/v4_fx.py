@@ -1,3 +1,4 @@
+import os
 """BYTEFLARE deep dive v4: documentary-style overlays and clean-up helpers.
 
 - soft_caption: quiet lower third (thin red rule, light type, soft shadow); fades and rises in, never a solid box
@@ -11,8 +12,8 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-FD = "/usr/share/fonts/opentype/inter/"
-MONO = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-"
+FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
+MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
 RED = (227, 23, 44); WH = (242, 242, 242); GOLD = (217, 164, 65); GREY = (178, 180, 184)
 _fc = {}
 def font(n, s):

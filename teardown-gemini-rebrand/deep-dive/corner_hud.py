@@ -1,3 +1,4 @@
+import os
 """Corner telemetry for the deep-dive documentary (v3).
 
 Small, quiet, broadcast-style readouts that sit only in the corners and only while the engine is running:
@@ -11,8 +12,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-FD = "/usr/share/fonts/opentype/inter/"
-MONO = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-"
+FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
+MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
 RED = (227, 23, 44); WH = (240, 240, 240); GOLD = (217, 164, 65); CY = (79, 216, 255); GREY = (150, 152, 156)
 _fc = {}
 
