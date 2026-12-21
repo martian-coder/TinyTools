@@ -220,16 +220,14 @@ EDL = [
     C(K, 21.30, 23.40, 0.40, caps=[(21.6, 23.2, "THE ENGINE COVER", "one carbon piece, lifted straight off")]),
     C(K, 23.40, 30.00, 0.40, caps=[(24.5, 29.4, "THE ENGINE BAY", "engine, gearbox and radiators packed tight")]),
     C(K9, 30.55, 32.40, 0.45),
-    C(K9, 32.40, 33.60, 0.50, interp=B, caps=[(32.5, 33.5, "SCAN", "")]),
-    C(K9, 33.60, 35.25, 0.50, interp=B, caps=[(33.8, 35.1, "UNBOLTED", "the engine mounts let go")]),
-    C(K9, 35.25, 36.00, 0.50, interp=B),
+    C(K9, 32.40, 35.25, 0.40, interp=B, caps=[(33.4, 35.0, "UNBOLTED", "the engine mounts let go")]),
     C(K9, 36.00, 41.00, 0.45, caps=[(36.6, 40.4, "ON THE FLOOR", "headers off, pistons exposed")]),
     C(K11, 35.00, 41.00, 0.50, interp=B, caps=[(36.0, 40.4, "AIRFLOW", "air streams into the trumpets, fuel mists in")]),
     C(K18, 34.80, 39.88, 0.45, caps=[(35.6, 39.4, "SEPARATION", "engine and gearbox roll out of the chassis")]),
     # ---- CHAPTER ONE: the owner's studio teardown, red laser lines
     C(V2, 0.00, 2.60, 0.35, chapter=("01", "CHAPTER ONE", "The Teardown")),
     C(V2, 2.60, 4.00, 0.35),
-    X(V2, 4.0, 6.0, [230, 60, 1530, 380], [210, 30, 1480, 380], "Carbon skin lifts away",
+    X(V2, 4.0, 6.0, [870, 90, 1500, 330], [760, 40, 1440, 330], "Carbon skin lifts away", side="left", lines=
       ["Bodywork: a carbon-fibre composite shell", "About 3x the stiffness per kilogram of steel", "Quick-release fasteners:", "off in minutes, not hours"]),
     X(V2, 6.0, 8.0, [960, 490, 1240, 600], [880, 460, 1260, 580], "Twelve cylinders, 2 x 6",
       ["3,500 cc / 12 = 292 cc per cylinder", "e.g. 86 mm bore x 50.2 mm stroke", "One firing every 60 deg (720 / 12)", "13,000 rpm = 1,300 power strokes/s", "650 per bank"]),
@@ -239,20 +237,19 @@ EDL = [
     C(V2, 17.00, 20.50, 0.40),
     # ---- CHAPTER TWO: how it breathes
     C(V2, 20.50, 26.40, 0.45, chapter=("02", "CHAPTER TWO", "How It Breathes")),
-    C(V2, 26.40, 27.90, 0.60, interp=B),
     C(V2, 27.90, 31.80, 0.45, caps=[(28.4, 31.4, "EXHAUST HEADERS", "glowing as the engine works")]),
     C(V2, 31.80, 34.90, 0.40, caps=[(32.2, 34.6, "THE VEE", "seen from the gearbox end")]),
     C(N05H, 0.00, 1.00, 0.35, interp=B),
     X(N05H, 1.0, 3.0, lab_box([470, 250, 950, 830], CROP05), lab_box([350, 230, 900, 890], CROP05), "The intake trumpet",
       ["The bellmouth smooths air into the runner", "Length tuned so pressure waves", "ram extra air in", "One revolution: 4.6 ms at 13,000 rpm", "~0.35 g of air per cylinder per cycle"]),
     X(N05H, 3.0, 4.6, lab_box([1000, 150, 1180, 500], CROP05), lab_box([840, 150, 1120, 660], CROP05), "Fuel into the airflow",
-      ["12 cylinders x 108 cycles/s", "= 1,300 injections per second", "About 30 mg of fuel per injection", "Fuel flow at full power: ~45 g/s"]),
-    C(V2, 35.70, 40.50, 0.45, caps=[(36.4, 40.0, "CAM COVERS", "four camshafts, 48 valves")]),
+      ["12 cylinders x 108 cycles/s", "= 1,300 injections per second", "About 35 mg of fuel per injection", "Fuel flow at full power: ~45 g/s"]),
+    C(V2, 35.70, 40.50, 0.45, caps=[(36.4, 40.0, "CAM COVERS", "the camshafts turn beneath them")]),
     C(V2, 42.20, 49.62, 0.45, caps=[(43.0, 48.8, "VALVETRAIN", "cams push the valves open, springs close them")]),
     C(V2, 49.62, 56.90, 0.45, caps=[(50.5, 56.2, "OIL CIRCUIT", "pressure-fed to every bearing")]),
     # ---- CHAPTER THREE: the fire
-    C(N14H, 0.00, 1.05, 0.35, interp=B, chapter=("03", "CHAPTER THREE", "The Fire"), chapter_t=0.4),
-    X(N14H, 1.15, 2.15, lab_box([650, 150, 1290, 620], CROP14), lab_box([650, 150, 1290, 680], CROP14), "Fire in the chamber",
+    C(N14H, 0.00, 1.05, 0.20, interp=B, chapter=("03", "CHAPTER THREE", "The Fire")),
+    X(N14H, 1.15, 2.15, [680, 170, 1260, 600], [680, 170, 1260, 600], "Fire in the chamber", side="right", pw=580, lines=
       ["The flame must burn in ~45 deg of crank:", "about 0.6 ms", "~90 bar peak on an 86 mm piston", "= 52 kN, over 5 tonnes,", "108 times a second"]),
     X(N14H, 2.6, 4.6, lab_box([930, 600, 1050, 860], CROP14), lab_box([840, 150, 1140, 840], CROP14), "Oil-jet piston cooling",
       ["A jet sprays oil under every crown", "Mean piston speed:", "2 x 50.2 mm x 216.7 rev/s = 21.8 m/s", "Peak acceleration: about 5,900 g"]),
@@ -263,7 +260,7 @@ EDL = [
     X(V2, 75.0, 77.0, [480, 480, 840, 900], [540, 460, 980, 900], "Taming crank vibration",
       ["12 cylinders = 6 firing pulses per rev", "At 13,000 rpm: a 1,300 Hz excitation", "A damper on the crank nose", "absorbs the twist"]),
     # ---- CHAPTER FOUR: the drive
-    C(V2, 77.00, 78.50, 0.35, chapter=("04", "CHAPTER FOUR", "The Drive"), chapter_t=0.3),
+    C(V2, 77.00, 78.50, 0.24, interp=B, chapter=("04", "CHAPTER FOUR", "The Drive")),
     X(V2, 78.5, 80.5, [650, 460, 1010, 920], [660, 470, 1050, 930], "The carbon clutch",
       ["Carbon-carbon multi-plate clutch", "about 100 mm across", "Small diameter = low inertia, quick revs", "Carries the full ~450 N m"]),
     C(V2, 80.50, 81.60, 0.40),
@@ -272,17 +269,15 @@ EDL = [
       ["The differential splits torque", "between the rear wheels", "At 330 km/h a 0.66 m tyre turns ~2,650 rpm", "Top gear + final drive: about 4.9 : 1"]),
     C(V2, 86.00, 87.00, 0.40),
     # ---- CHAPTER FIVE: the heat
-    C(V2, 87.00, 89.50, 0.45, interp=B, chapter=("05", "CHAPTER FIVE", "The Heat"), chapter_t=0.3),
+    C(V2, 87.00, 89.50, 0.34, interp=B, chapter=("05", "CHAPTER FIVE", "The Heat")),
     X(V2, 89.6, 91.6, [170, 250, 510, 770], [160, 250, 580, 780], "Dumping half a megawatt",
       ["~2 MW of fuel energy in", "611 kW out as power", "~0.5 MW leaves through water and oil", "Coolant in cool (cyan), out hot (orange)"]),
     C(V2, 91.60, 96.20, 0.45, caps=[(92.4, 95.8, "COOLING CIRCUIT", "water and oil shed their heat to the air")]),
     C(V2, 96.20, 100.30, 0.55, interp=B, caps=[(97.0, 99.8, "SOUND", "pressure waves leave trumpets and exhausts")]),
     C(V2, 100.30, 104.60, 0.55, interp=B),
-    C(N16, 0.00, 0.50, 0.40),
     X(N16, 0.5, 2.5, n16_box([400, 380, 515, 600]), n16_box([340, 410, 480, 650]), "Dry-sump oil system",
       ["Scavenge pumps pull oil out of the crankcase", "A separate tank feeds the pressure pump", "No sump pan:", "the engine sits lower in the car"]),
     C(N16, 2.50, 4.95, 0.40),
-    C(N16, 5.75, 6.00, 0.40),
     X(N16, 6.0, 8.0, n16_box([980, 505, 1220, 592]), n16_box([990, 545, 1240, 612]), "Two banks of six",
       ["2 rows of 6 trumpets", "Each bank fires 6 times every 2 revolutions", "At 13,000 rpm:", "650 power strokes/s per bank"]),
     C(N16, 8.00, 10.00, 0.40),
@@ -377,10 +372,10 @@ _gy = np.arange(H, dtype=np.float32)[:, None]; _gx = np.arange(W, dtype=np.float
 def soften_gantry(fr, ts):
     yb = 320 - 205 * (ts - 4.0)            # lower edge of the banners (1080p), measured at 4.0 s and 5.0 s
     x0 = 860 - 320 * (ts - 4.0)            # left end of the banner run (wide enough to take in the left banner)
-    m = np.clip((yb + 30 - _gy) / 40, 0, 1) * np.clip((_gx - x0) / 90, 0, 1)
+    m = np.clip((yb + 50 - _gy) / 40, 0, 1) * np.clip((_gx - x0) / 90, 0, 1)
     m *= min(1.0, (ts - 3.2) / 0.3) * min(1.0, (5.8 - ts) / 0.3)
     if m.max() <= 0: return fr
-    bl = cv2.GaussianBlur(fr, (0, 0), 7)
+    bl = cv2.GaussianBlur(cv2.GaussianBlur(fr, (0, 0), 16), (0, 0), 6)   # pseudo-logos on the banners: unreadable
     k = m[:, :, None]
     return (fr * (1 - k) + bl * k).astype(np.uint8)
 
@@ -429,7 +424,7 @@ def decorate(fr, it, j, n):
     if k == "explain":
         if p == V2: fr[:] = unbake_wm(fr)
         ek = ("exp", id(it))
-        if ek not in caps_cache: caps_cache[ek] = fx.Explainer(o["etitle"], o["lines"], o.get("kicker", "HOW IT WORKS"), o.get("side"), o["boxes"][0][1])
+        if ek not in caps_cache: caps_cache[ek] = fx.Explainer(o["etitle"], o["lines"], o.get("kicker", "HOW IT WORKS"), o.get("side"), o["boxes"][0][1], o.get("pw"))
         caps_cache[ek].render(fr, fx.track_box(o["boxes"], ts), t, T)
         if p == V2: put_wm(fr)
     tele = o.get("tele")
@@ -487,13 +482,15 @@ def main():
     if PREVIEW: total = min(total, int(PREVIEW * FPS))
     print("total %.2f s, %d frames" % (T / FPS, T))
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.from%s.mp4" % sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else ".video.mp4")], stdin=subprocess.PIPE)
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.from%s.mp4" % sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else (".video.from0.mp4" if "--stop" in sys.argv else ".video.mp4"))], stdin=subprocess.PIPE)
     RES = int(sys.argv[sys.argv.index("--resume") + 1]) if "--resume" in sys.argv else 0
+    STOP = int(sys.argv[sys.argv.index("--stop") + 1]) if "--stop" in sys.argv else len(EDL)   # parts render in parallel
     written = starts[RES] if RES else 0; prev_tail = []
     edl_log = []
     for ii, it in enumerate(EDL):
         for k in [k for k in caps_cache if isinstance(k, tuple)]: del caps_cache[k]   # captions of earlier shots
         if RES and ii < RES - 1: continue
+        if ii >= STOP: break
         tin = it[4]["tin"]; n_ov = tin[1] if tin[0] == "fade" and ii > 0 else 0
         nb = tin[1] if tin[0] == "black" else 0
         n_it = item_frames(it)
@@ -530,6 +527,8 @@ def main():
         if RES and ii == RES - 1: print("resume tail ready, writing from frame", written, flush=True); continue
         print("item %d done, written %d" % (ii, written), flush=True)
         if written >= total: break
+    if STOP < len(EDL):   # the next part re-makes this tail and dissolves it into its first item
+        enc.stdin.close(); enc.wait(); print("part done, frames", written, flush=True); return
     for fr in prev_tail:
         enc.stdin.write(fr.tobytes()); written += 1
     enc.stdin.close(); enc.wait()
@@ -578,9 +577,9 @@ def drone(dur, base=55):
 def sting(dur=5.5):
     t = np.arange(int(dur * SR)) / SR
     chord = sum(np.tanh(1.6 * np.sin(2 * np.pi * f * t)) for f in (55, 82.4, 110, 164.8)) / 4
-    env = (1 - np.exp(-t / 0.05)) * np.exp(-t / 2.4)
+    env = np.minimum(1, t / 0.9) ** 2 * np.exp(-t / 2.4)
     sub = np.sin(2 * np.pi * 41 * t) * np.exp(-t / 1.6)
-    s = (0.32 * chord * env + 0.45 * sub * np.exp(-t / 1.6))
+    s = (0.32 * chord * env + 0.45 * sub * np.exp(-t / 1.6) * np.minimum(1, t / 0.9) ** 2)
     s = lp(np.stack([s, s], 1).astype(np.float32), 2500)
     return s * np.minimum(1, (dur - t) / 1.2)[:, None]
 
@@ -614,7 +613,7 @@ def build_audio(starts, total_frames):
             if o.get("chapter"): place(drone(7.0, 46), t_out + 0.4, 0.7)
         elif k == "hold":
             if o.get("endcard"):
-                place(sting(n_s + 0.4), t_out - 0.1, 0.9)
+                place(sting(n_s + 0.4), t_out - 0.6, 0.6)
             else:
                 # carry the room: a quiet drone plus the source's tail, ducked
                 place(drone(n_s + 0.6, 52 if o.get("labels") else 49), t_out - 0.3, 1.0)
@@ -623,7 +622,7 @@ def build_audio(starts, total_frames):
                 place(whoosh(0.8, 0.35), t_out - 0.2)
         elif k == "explain":
             # the room carries on under the panel; the shot's own sound is ducked right down
-            place(drone(n_s + 0.8, 52), t_out - 0.4, 0.9)
+            place(drone(n_s + 0.8, 52), t_out - 0.4, 0.22)
             place(whoosh(0.9, 0.25), t_out + 0.5)
             amb = read_audio(AUDIO_OF.get(p, p), a, min(4.0, b * o.get("speed", 0.22)) + 0.5)
             amb = np.tile(amb, (int(np.ceil(n_s * SR / max(1, len(amb)))) + 1, 1))[:int(n_s * SR)]

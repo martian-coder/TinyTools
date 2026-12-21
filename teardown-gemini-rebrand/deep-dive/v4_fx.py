@@ -116,11 +116,13 @@ def lerp_box(b0, b1, u):
 class Explainer:
     """fr: current background frame (already decoded, slow); box: part's box in this frame"""
     PW, PH = 660, 760
-    def __init__(self, title, lines, kicker="HOW IT WORKS", side=None, box=None):
+    def __init__(self, title, lines, kicker="HOW IT WORKS", side=None, box=None, pw=None):
         self.title, self.lines, self.kicker = title, lines, kicker
+        if pw: self.PW = pw   # a narrower panel where the part fills the middle of the frame
         cx = (box[0] + box[2]) / 2 if box else W / 2
         self.side = side or ("left" if cx > W / 2 else "right")
-        self.px = 70 if self.side == "left" else W - self.PW - 70
+        m = 70 if self.PW >= 660 else 40
+        self.px = m if self.side == "left" else W - self.PW - m
         self.py = 150
         self._text = {}
 
@@ -269,12 +271,12 @@ def track_box(keys, ts):
     return keys[-1][1]
 
 # ---------------------------------------------------------------- shield + sponsor text -> BYTEFLARE decal
-def find_shield(fr, zone=None, amin=60):
+def find_shield(fr, zone=None, amin=60, smin=110, vmin=90):
     """largest saturated-yellow blob (the badge) -> [x0,y0,x1,y1] or None"""
     z = zone or [0, 0, W, H]
     x0, y0, x1, y1 = [int(v) for v in z]
     hsv = cv2.cvtColor(fr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
-    m = ((hsv[:, :, 0] >= 16) & (hsv[:, :, 0] <= 36) & (hsv[:, :, 1] > 110) & (hsv[:, :, 2] > 90)).astype(np.uint8)
+    m = ((hsv[:, :, 0] >= 16) & (hsv[:, :, 0] <= 36) & (hsv[:, :, 1] > smin) & (hsv[:, :, 2] > vmin)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))   # bridge the horse
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     best = None
@@ -304,17 +306,17 @@ def decal_layer(w, h, text="BYTEFLARE"):
 class ShieldToDecal:
     """per source, sequential frames: find the yellow badge, paint out badge + the sponsor text to its left,
     and lay a BYTEFLARE decal in that place, shaded by the bodywork's own light. The box is smoothed over time."""
-    def __init__(self, text_left=3.3):
-        self.box = None; self.text_left = text_left; self.miss = 0
+    def __init__(self, text_left=3.3, smin=110, vmin=90):
+        self.box = None; self.text_left = text_left; self.miss = 0; self.sv = (smin, vmin)
     def __call__(self, fr, zone=None, on="red"):
-        b = find_shield(fr, zone)
+        b = find_shield(fr, zone, smin=self.sv[0], vmin=self.sv[1])
         if b is None:
             self.miss += 1
             if self.box is None or self.miss > 6: self.box = None; return fr
             b = self.box
         else:
             self.miss = 0
-            if self.box is not None: b = [0.6 * p + 0.4 * c for p, c in zip(self.box, b)]
+            if self.box is not None and b[0] > 4 and self.box[0] > 4: b = [0.6 * p + 0.4 * c for p, c in zip(self.box, b)]   # no lag while it slides in from the edge
         self.box = b
         sx0, sy0, sx1, sy1 = b; sw, sh = sx1 - sx0, sy1 - sy0
         rx0, ry0 = int(max(0, sx0 - self.text_left * sw)), int(max(0, sy0 - 0.32 * sh))

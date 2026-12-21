@@ -1,3 +1,5 @@
+import numpy as np
+import cv2
 """Tracked clean-up for the v4 sources (boxes from the v4 shot log, 1080p coords of the source frame)."""
 import v4_fx as fx
 
@@ -28,7 +30,14 @@ def fix_K(fr, ts, p, state):
     if 22.3 <= ts <= 28.4:
         state.setdefault((p, "chassis"), fx.ShieldToDecal())(fr, _zone(fx.track_box(K_SHIELD_CHASSIS, ts)), "black")
     if ts >= 35.3:
-        state.setdefault((p, "k18"), fx.ShieldToDecal())(fr, _zone(fx.track_box(K18_SHIELD, ts), 60, 120, 160, 120), "black")
+        state.setdefault((p, "k18"), fx.ShieldToDecal(smin=70, vmin=40))(fr, _zone(fx.track_box(K18_SHIELD, ts), 60, 120, 160, 120), "black")   # dim badge in this dark shot
+    if p.endswith("N18.mp4") and ts >= 34.5:   # any yellow of the badge left (half out of frame, or ahead of the decal): blacken it
+        z = [int(v) for v in _zone(fx.track_box(K18_SHIELD, max(35.5, ts)), 60, 120, 200, 120)]
+        win = fr[z[1]:z[3], z[0]:z[2]]; hsv = cv2.cvtColor(win, cv2.COLOR_BGR2HSV)
+        y = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 40) & (hsv[:, :, 1] > 90) & (hsv[:, :, 2] > 40)).astype(np.uint8)
+        y = cv2.morphologyEx(y, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+        k = cv2.GaussianBlur(cv2.dilate(y, np.ones((7, 7), np.uint8)).astype(np.float32), (0, 0), 3)[:, :, None]
+        win[:] = (win * (1 - k) + np.float32(14) * k).astype(np.uint8)
     return fr
 
 # ---- ending car N13
