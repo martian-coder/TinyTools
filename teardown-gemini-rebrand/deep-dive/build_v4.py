@@ -198,6 +198,20 @@ if SRC1080:   # the upscaled files may carry no sound: the garage clips' audio s
 LAB_HD = {N05H, N14H}
 TEL_RUN = dict(gear="N", oil=(96, 118), water=(84, 98))
 KSET = {K, K9, K11, K18}
+# The garage clips' engine is drawn with 2 rows of 4 trumpets (a V8). Every shot where it shows is replaced with camera
+# moves over the owner's own V12 stills (v12shots/, made by v12shots/make_moves.py), already 1080p. Their sound is the
+# owner's audio of the shot they replace: AUDIO_OF value (path, offset) reads that file from t + offset.
+VS = os.path.dirname(os.path.abspath(__file__)) + "/v12shots/"
+V06, V03, V01, V02, V04, L1, L2 = [VS + n + ".mp4" for n in ("V06_lift", "V03_laser", "V01_explode", "V02_top", "V04_chassis", "L1_sump", "L2_banks")]
+HD_SRC.update([V06, V03, V01, V02, V04, L1, L2])
+AUDIO_OF.update({V06: (D + "N03_s.mp4", 20.0), V03: (D + "N09.mp4", 30.55), V01: (D + "N09.mp4", 31.0),
+                 V02: (D + "N11.mp4", 31.0), V04: (D + "N18.mp4", 29.88), L1: (D + "N16_s.mp4", 0.0), L2: (D + "N16_s.mp4", 0.0)})
+sys.path.insert(0, VS); import make_moves as MV
+def aud(p, t):
+    """(audio file, time in it) for source p at time t"""
+    v = AUDIO_OF.get(p, p)
+    return (v[0], t + v[1]) if isinstance(v, tuple) else (v, t)
+V = 1 / 0.84   # with SLOW this plays the moves at speed 1.0: no interpolation
 
 def lab_box(b, crop):
     """explainer box in full-frame 1080p coords -> coords in a lab clip that was cropped to `crop` (and edge-trimmed)"""
@@ -242,13 +256,13 @@ EDL = [
     C(K, 7.00, 8.00, 0.40, interp=B),
     C(K, 8.00, 13.00, 0.40, caps=[(9.0, 12.4, "BYTEFLARE RACING  01", "the race car")]),
     C(K, 13.00, 21.30, 0.40, caps=[(14.5, 20.0, "THE SIDEPOD", "air in for the radiators, out over the floor")]),
-    C(K, 21.30, 23.40, 0.40, caps=[(21.6, 23.2, "THE ENGINE COVER", "one carbon piece, lifted straight off")]),
-    C(K, 23.40, 30.00, 0.40, caps=[(24.5, 29.4, "THE ENGINE BAY", "engine, gearbox and radiators packed tight")]),
-    C(K9, 30.55, 32.40, 0.45),
-    C(K9, 32.40, 35.25, 0.40, interp=B, caps=[(33.4, 35.0, "UNBOLTED", "the engine mounts let go")]),
-    C(K9, 36.00, 41.00, 0.45, caps=[(36.6, 40.4, "ON THE FLOOR", "headers off, pistons exposed")]),
-    C(K11, 35.00, 41.00, 0.50, interp=B, caps=[(36.0, 40.4, "AIRFLOW", "air streams into the trumpets, fuel mists in")]),
-    C(K18, 34.80, 39.88, 0.45, caps=[(35.6, 39.4, "SEPARATION", "engine and gearbox roll out of the chassis")]),
+    C(K, 21.30, 22.90, 0.40, caps=[(21.5, 22.8, "THE ENGINE COVER", "one carbon piece, lifted straight off")]),   # ends before the engine shows
+    C(V06, 0.00, 19.60, V, tin=("fade", 24), caps=[(1.6, 18.6, "THE ENGINE BAY", "a 3.5-litre V12: twelve trumpets in two rows of six")]),
+    C(V03, 0.00, 4.90, V),
+    C(V03, 4.90, 13.40, V, tin=("cut",), caps=[(5.6, 12.8, "LIFTED OUT", "intake and cam covers come away on the laser lines")]),
+    C(V01, 0.00, 13.20, V, caps=[(1.0, 12.4, "TORN DOWN", "heads, pistons, crank and headers laid out")]),
+    C(V02, 0.00, 14.30, V, caps=[(1.0, 13.4, "TWELVE TRUMPETS", "two rows of six, one for every cylinder")]),
+    C(V04, 0.00, 13.40, V, caps=[(1.0, 12.6, "ENGINE AND GEARBOX", "bolted straight together, carrying the rear of the car")]),
     # ---- CHAPTER TWO: how it breathes
     C(V2, 20.50, 26.40, 0.45, chapter=("02", "CHAPTER TWO", "How It Breathes")),
     C(V2, 27.90, 31.80, 0.45, caps=[(28.4, 31.4, "EXHAUST HEADERS", "glowing as the engine works")]),
@@ -289,12 +303,12 @@ EDL = [
     C(V2, 91.60, 96.20, 0.45, caps=[(92.4, 95.8, "COOLING CIRCUIT", "water and oil shed their heat to the air")]),
     C(V2, 96.20, 100.30, 0.55, interp=B, caps=[(97.0, 99.8, "SOUND", "pressure waves leave trumpets and exhausts")]),
     C(V2, 100.30, 104.60, 0.55, interp=B),
-    X(N16, 0.5, 2.5, n16_box([400, 380, 515, 600]), n16_box([340, 410, 480, 650]), "Dry-sump oil system",
+    X(L1, 0.0, 2.0, MV.box_at("L1_sump", 0.0), MV.box_at("L1_sump", 2.0), "Dry-sump oil system",
       ["Scavenge pumps pull oil out of the crankcase", "A separate tank feeds the pressure pump", "No sump pan:", "the engine sits lower in the car"]),
-    C(N16, 2.50, 4.95, 0.40),
-    X(N16, 6.0, 8.0, n16_box([980, 505, 1220, 592]), n16_box([990, 545, 1240, 612]), "Two banks of six",
+    C(L1, 2.00, 9.30, V),
+    X(L2, 0.0, 2.0, MV.box_at("L2_banks", 0.0), MV.box_at("L2_banks", 2.0), "Two banks of six",
       ["2 rows of 6 trumpets", "Each bank fires 6 times every 2 revolutions", "At 13,000 rpm:", "650 power strokes/s per bank"]),
-    C(N16, 8.00, 10.00, 0.40),
+    C(L2, 2.00, 7.95, V),
     # ---- FINALE: back together, it fires up and leaves the garage
     C(V2, 105.29, 109.50, 0.40, caps=[(106.4, 109.2, "BACK TOGETHER", "")]),
     C(N13H, 0.00, 1.30, 0.60, interp=B, tele=dict(rpm=(4200, 11800), gear="N", thr=(0.3, 1.0))),
@@ -638,8 +652,7 @@ def build_audio(starts, total_frames):
         t_out = starts[ii] / FPS
         n_s = item_frames(it) / FPS
         if k == "clip":
-            src = AUDIO_OF.get(p, p)
-            a_src, b_src = a, b
+            src, a_src = aud(p, a); b_src = a_src + (b - a)
             x = read_audio(src, a_src - PAD, (b_src - a_src) + 2 * PAD, tempo=o.get("speed", 1.0))
             fl = int(2 * PAD * SR); ramp = np.sin(np.linspace(0, np.pi / 2, fl)) ** 1
             x[:fl] *= ramp[:, None]; x[-fl:] *= ramp[::-1, None]
@@ -661,7 +674,7 @@ def build_audio(starts, total_frames):
             else:
                 # carry the room: a quiet drone plus the source's tail, ducked
                 place(drone(n_s + 0.6, 52 if o.get("labels") else 49), t_out - 0.3, 1.0)
-                tail = read_audio(AUDIO_OF.get(p, p), a - 0.5, 1.0) * np.linspace(1, 0, SR)[:, None]
+                tail = read_audio(*aud(p, a - 0.5), 1.0) * np.linspace(1, 0, SR)[:, None]
                 place(tail, t_out, 0.5)
                 place(whoosh(0.8, 0.35), t_out - 0.2)
         elif k == "explain":
@@ -671,7 +684,7 @@ def build_audio(starts, total_frames):
             # a 9 s pool of the shot's own sound around this moment, gaps dropped, then rebuilt as a texture of
             # random grains (1.6-3.2 s, from random places in the pool) joined by long equal-power crossfades:
             # no phrase comes back on a fixed beat, so the bed is never heard as a loop
-            pool = read_audio(AUDIO_OF.get(p, p), max(0, a - 4.0), 9.0)
+            _src, _t = aud(p, a); pool = read_audio(_src, max(0, _t - 4.0), 9.0)
             amb = grain_bed(pool, int(n_s * SR), seed=int(a * 100) % 9973)
             ramp = np.minimum(1, np.arange(len(amb)) / SR / 1.0) * np.minimum(1, (len(amb) - np.arange(len(amb))) / SR / 1.2)
             amb *= float(np.clip(0.02 / (np.sqrt(np.mean(amb ** 2)) + 1e-6), 0, 3))   # ~10 dB under the clips' level

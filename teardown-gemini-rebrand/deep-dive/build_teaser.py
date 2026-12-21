@@ -11,7 +11,7 @@ import build_v4 as B
 from PIL import Image, ImageDraw
 
 FPS, W, H, SR = B.FPS, B.W, B.H, B.SR
-P = {k: B.EDL[i][1] for k, i in (("N03", 0), ("N09", 17), ("N18", 21), ("N16", 51), ("N13", 57))}
+P = {k: B.EDL[i][1] for k, i in (("N03", 0), ("N13", 57))}
 V2 = B.V2
 BEAT = 0.5                    # 120 bpm
 SHOT = int(4 * BEAT * FPS)    # 48 frames: a cut every bar
@@ -22,16 +22,16 @@ SHOTS = [
     (V2, 2.60, 3.80, "mci"),           # red laser lines split the car
     (V2, 8.00, 9.50, "blend"),         # flames
     (V2, 10.00, 11.60, "mci"),         # engine and gearbox lift out
-    (P["N03"], 24.00, 25.40, "mci"),   # the engine bay opens
-    (P["N09"], 36.00, 37.40, "mci"),   # on the floor
-    (P["N18"], 35.60, 37.00, "mci"),   # separation
+    (B.V06, 13.00, 15.00, "mci"),      # the engine bay: the V12 (owner's stills)
+    (B.V03, 8.00, 10.00, "mci"),       # intake lifted out on the laser lines
+    (B.V01, 9.00, 11.00, "mci"),       # torn down
     (V2, 28.00, 29.40, "mci"),         # exhaust headers
     (V2, 43.00, 44.40, "mci"),         # valvetrain
     (V2, 58.00, 59.60, "blend"),       # firing order
     (V2, 67.00, 68.60, "mci"),         # crankshaft
     (V2, 92.00, 93.60, "mci"),         # cooling circuit
     (V2, 97.00, 98.60, "blend"),       # sound
-    (P["N16"], 2.60, 4.00, "mci"),     # lab close-up
+    (B.V02, 6.00, 8.00, "mci"),        # two rows of six trumpets
     (V2, 106.00, 107.60, "mci"),       # back together
     (P["N13"], 3.50, 5.00, "blend"),   # out of the garage
 ]
