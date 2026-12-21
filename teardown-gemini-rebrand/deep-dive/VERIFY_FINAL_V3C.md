@@ -81,3 +81,16 @@ All seven previous HIGH issues hold in the render. No new HIGH found.
 3. 9.9-12.3 s "04" and 136-142 s "D1" garbled engine-cover numbers. Paint them into "01" or blank them.
 4. V2 vs N03/N13 livery mismatch (16-66 s, 121-129 s).
 5. V12 anatomy contradictions: 4-into-1 headers (41-67 s), 7-trumpet inline row (85.5-90.3 s), about 4 pistons end-on (115-120 s). These need regeneration. Accept knowingly otherwise.
+
+## v3d delta check (deliver-v3d.mp4, 1920x1080 24 fps, 140.33 s)
+Checked against the EDL `deep-v3d.mp4.edl.json`: V2 clip 6.50-8.55 (40.88-44.96 s), EXHAUST (J) removed, everything after it shifted -1.75 s at the cut (radiators 114.5-119.4, black dip, reassembly 119.5). Frames at 4 fps for 38-50 s and 108-125 s, frame-by-frame across the join, plus a 3 s contact sheet. Working files: `/tmp/claude-0/s/199483887476/scratchpad/verify_v3d/`.
+
+| Check | Result |
+|---|---|
+| Intake flames (old MED 1) | **Fixed.** At 44.9 s the trumpets are clean. Only the intended header glow remains. Hard cut to the slow-mo at 44.96 s. |
+| Radiators -> black -> reassembly (old MED 2) | **Clean.** Luma falls smoothly over about 0.5 s (66 -> 16), black 119.42-119.75 s, then rises smoothly. No flash frame or smear. The RADIATORS caption and the telemetry (dial, temps) fade out with the picture, with no mid-word cut. Telemetry correctly absent on the reassembly. The watermark fades with the dip and returns on the reassembly. |
+| Watermark | Present top right on every non-card shot on the contact sheet. Absent only on the title, cards, dips and end card, as before. |
+| Continuity | blackdetect: only the intended dips (0, 12.29, 66.42, 77.71, 92.13, 111.33, 119.42, 127.38 s; 0.21-0.33 s each). freezedetect (0.3 s): none. A black tile at "2:06" on the 1/3 fps sheet is a sampling artefact: 124-127 s measures luma about 42 and frames show the reassembled car. |
+| Loudness | **-15.0 LUFS integrated, true peak -2.4 dBTP**, LRA 6.4 LU. PASS. |
+
+**v3d: PASS WITH NOTES.** Both targeted MED items are resolved with no regressions. The other notes (garbled "04"/"D1" numbers, V2 vs N03/N13 livery, V12 anatomy) are unchanged from v3c, now at about -0.5 s (after 44.96) or -2.25 s (after 119.4) relative to the v3c timestamps.
