@@ -706,17 +706,19 @@ def kill_tyre_letters(fr, ell, side=(0.72, 1.03), rim=(0.25, 0.72), dv=22, seed=
     soft = ((v > med + dv - 10) & (s < 80) & ~red & (r > rim[0] + 0.15) & (r < side[1] + 0.04)).astype(np.uint8)   # the radii are approximate: look wide
     n, lab, st, _ = cv2.connectedComponentsWithStats(soft)
     stripe = np.zeros_like(soft)
-    for i in range(1, n):
-        if max(st[i][2], st[i][3]) > 0.3 * ax: stripe[lab == i] = 1   # letters are under 0.2 of the radius
-    rs = float(np.median(r[stripe > 0])) if stripe.any() else None   # the stripe's own circle: its broken pieces stay too
-    stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    longs = [(float(np.median(r[lab == i])), i) for i in range(1, n) if max(st[i][2], st[i][3]) > 0.3 * ax]   # letters are under 0.2 of the radius
+    rs = max(longs)[0] if longs else None   # the stripe is the outermost long arc (the rim's edge ring is further in)
+    for ri, i in longs:
+        if ri > rs - 0.06: stripe[lab == i] = 1   # the stripe's own circle: its broken pieces stay too
+    stripe = cv2.dilate(stripe, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
     for (a, b), lmax in ((side, 0.55), (rim, 0.62)):
         cand = (light & (r > a) & (r < b)).astype(np.uint8)
         n, lab, st, _ = cv2.connectedComponentsWithStats(cand)
         for i in range(1, n):
             x, y, w, h, ar = st[i]
             if ar < 4 or max(w, h) > lmax * ax: continue   # long arcs: the painted stripe, the rim edge
-            if (stripe[lab == i].any() or (rs is not None and abs(float(np.median(r[lab == i])) - rs) < 0.045)): continue
+            if stripe[lab == i].any() and max(w, h) >= 2.5 * min(w, h): continue   # a broken-off piece of the stripe (long, thin, right next to it); round letters are not
+            if stripe[lab == i].sum() > 0.6 * ar: continue   # inside the stripe's own band
             m[lab == i] = 1
     if m.sum() < 12: return fr
     m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
