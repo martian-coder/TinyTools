@@ -77,7 +77,7 @@ def draw_caption(fr, title, sub, a, cache, x=112):
     if a <= 0: return
     if VIG is None: VIG = bottom_vignette()
     blend(fr, VIG, a)
-    q = round(a, 2)
+    q = round(a * 20) / 20   # 21 fade levels per caption (unbounded keys ran the render out of memory)
     key = (title, sub, x, q if q < 1 else 1.0)
     if key not in cache:
         L = soft_caption(title, sub, x, rule=ease(a * 1.4))

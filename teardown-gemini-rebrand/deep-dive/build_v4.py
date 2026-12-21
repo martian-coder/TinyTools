@@ -485,10 +485,13 @@ def main():
     if PREVIEW: total = min(total, int(PREVIEW * FPS))
     print("total %.2f s, %d frames" % (T / FPS, T))
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + ".video.mp4"], stdin=subprocess.PIPE)
-    written = 0; prev_tail = []
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.part2.mp4" if "--resume" in sys.argv else ".video.mp4")], stdin=subprocess.PIPE)
+    RES = int(sys.argv[sys.argv.index("--resume") + 1]) if "--resume" in sys.argv else 0
+    written = starts[RES] if RES else 0; prev_tail = []
     edl_log = []
     for ii, it in enumerate(EDL):
+        for k in [k for k in caps_cache if isinstance(k, tuple)]: del caps_cache[k]   # captions of earlier shots
+        if RES and ii < RES - 1: continue
         tin = it[4]["tin"]; n_ov = tin[1] if tin[0] == "fade" and ii > 0 else 0
         nb = tin[1] if tin[0] == "black" else 0
         n_it = item_frames(it)
@@ -499,6 +502,7 @@ def main():
         cur_tail = []
         for fr, j, n in frames_of(it):
             if written >= total: break
+            if RES and ii == RES - 1 and j < n - n_keep: continue   # resume: only this item's crossfade tail is needed
             fr = decorate(fr, it, j, n)
             if j < nb: fr = (fr * ease((j + 1) / (nb + 1))).astype(np.uint8)
             if n - j <= nb_out: fr = (fr * ease((n - j) / (nb_out + 1))).astype(np.uint8)
@@ -521,6 +525,7 @@ def main():
                 cur_tail.append(fr); continue
             enc.stdin.write(fr.tobytes()); written += 1
         prev_tail = cur_tail
+        if RES and ii == RES - 1: print("resume tail ready, writing from frame", written, flush=True); continue
         print("item %d done, written %d" % (ii, written), flush=True)
         if written >= total: break
     for fr in prev_tail:
