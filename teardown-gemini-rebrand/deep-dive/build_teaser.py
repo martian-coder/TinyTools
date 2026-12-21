@@ -67,7 +67,6 @@ def shot_frames(src, t0, t1, interp):
     out = []
     for j, fr in enumerate(B.decode(src, t0, t1 - t0, speed=sp, interp=interp)):
         fr = B.clean_frame(fr, src, t0 + j * sp / FPS)
-        if src != V2: B.put_wm(fr)      # the v2 master carries the mark already
         out.append(fr)
         if len(out) == SHOT: break
     while len(out) < SHOT: out.append(out[-1].copy())
@@ -79,6 +78,7 @@ def grade(fr, k, n):
     M = cv2.getRotationMatrix2D((W / 2, H / 2), 0, s)
     fr = cv2.warpAffine(fr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
     fr[:BAR] = 0; fr[H - BAR:] = 0
+    B.put_wm(fr)   # the BYTEFLARE mark, top right, drawn last (the v2 master's own baked mark is under the bar)
     return fr
 
 def main():
