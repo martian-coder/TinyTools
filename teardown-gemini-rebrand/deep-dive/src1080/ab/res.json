@@ -1,0 +1,46 @@
+{
+ "N03_s": {
+  "lanczos": {
+   "sec": 10.9,
+   "flicker_static": 1.141,
+   "detail": 4.508
+  },
+  "gen:0.2": {
+   "sec": 26.0,
+   "flicker_static": 0.92,
+   "detail": 5.32
+  },
+  "gen:0.5": {
+   "sec": 24.8,
+   "flicker_static": 0.872,
+   "detail": 5.494
+  },
+  "x4plus": {
+   "sec": 347.9,
+   "flicker_static": 0.913,
+   "detail": 5.257
+  }
+ },
+ "N18": {
+  "lanczos": {
+   "sec": 10.8,
+   "flicker_static": 1.685,
+   "detail": 3.815
+  },
+  "gen:0.2": {
+   "sec": 24.8,
+   "flicker_static": 1.306,
+   "detail": 3.881
+  },
+  "gen:0.5": {
+   "sec": 25.4,
+   "flicker_static": 1.261,
+   "detail": 4.008
+  },
+  "x4plus": {
+   "sec": 349.7,
+   "flicker_static": 1.433,
+   "detail": 4.737
+  }
+ }
+}
