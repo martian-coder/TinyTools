@@ -372,6 +372,8 @@ def recolour_nose_badge(fr, ts):
     win[:] = np.clip(win * (1 - k[:, :, None]) + rb * k[:, :, None], 0, 255).astype(np.uint8)
     return fr
 
+_gy = np.arange(H, dtype=np.float32)[:, None]; _gx = np.arange(W, dtype=np.float32)[None, :]
+
 def soften_gantry(fr, ts):
     yb = 320 - 205 * (ts - 4.0)            # lower edge of the banners (1080p), measured at 4.0 s and 5.0 s
     x0 = 860 - 320 * (ts - 4.0)            # left end of the banner run (wide enough to take in the left banner)
@@ -485,7 +487,7 @@ def main():
     if PREVIEW: total = min(total, int(PREVIEW * FPS))
     print("total %.2f s, %d frames" % (T / FPS, T))
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.part2.mp4" if "--resume" in sys.argv else ".video.mp4")], stdin=subprocess.PIPE)
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", OUT + (".video.from%s.mp4" % sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else ".video.mp4")], stdin=subprocess.PIPE)
     RES = int(sys.argv[sys.argv.index("--resume") + 1]) if "--resume" in sys.argv else 0
     written = starts[RES] if RES else 0; prev_tail = []
     edl_log = []
