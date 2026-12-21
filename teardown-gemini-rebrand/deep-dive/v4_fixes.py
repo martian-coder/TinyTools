@@ -15,13 +15,14 @@ K_SHIELD_CHASSIS = [(22.5, [470, 598, 625, 658]), (25.0, [250, 578, 468, 658]), 
 K18_SHIELD = [(35.5, [0, 350, 90, 470]), (37.0, [0, 340, 155, 470]), (38.5, [0, 340, 245, 455]), (39.8, [35, 340, 268, 462])]
 K_REAR_TYRE = [(2.2, [1520, 520, 1800, 820]), (8.0, [1540, 520, 1820, 820]), (13.5, [1660, 520, 1920, 800]), (16.0, [1680, 500, 1920, 800])]
 K_TYRE = [(2.2, [1110, 690, 95, 148]), (4.5, [1092, 686, 98, 150]), (8.0, [906, 677, 135, 160]), (12.0, [836, 699, 140, 150]),
-          (14.0, [696, 819, 172, 183]), (18.0, [495, 923, 190, 248]), (20.0, [525, 840, 225, 200]), (21.5, [520, 840, 225, 200])]
+          (14.0, [696, 819, 172, 183]), (18.0, [495, 923, 190, 248]), (20.0, [525, 840, 225, 200]), (21.5, [520, 840, 225, 200]),
+          (22.5, [235, 990, 235, 235]), (23.5, [170, 1000, 235, 235])]
 
 def _zone(b, l=240, t=130, r=170, bt=130):
     return [max(0, b[0] - l), max(0, b[1] - t), min(1920, b[2] + r), min(1080, b[3] + bt)]
 
 def fix_K(fr, ts, p, state):
-    if 2.2 <= ts <= 21.5:   # near front tyre: small lettering, then the big curved word above the hub
+    if 2.2 <= ts <= 23.5:   # near front tyre: small lettering, then the big curved word above the hub
         e = fx.track_box(K_TYRE, ts)
         fx.clean_sidewall(fr, e, r_in=0.0, r_out=1.15)
         fx.clean_sidewall(fr, e, r_in=0.0, r_out=0.98, k=29, maxlen=110)
@@ -31,7 +32,13 @@ def fix_K(fr, ts, p, state):
         fx.clean_dark_glyphs(fr, [40, 240, 600, 820])
     if 7.8 <= ts < 13.0:   # badge small and half behind the tyre: recolour only
         fx.recolour_yellow(fr, _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16), "red")
-    if p.endswith("N03_s.mp4") and ts >= 13.0:   # every badge in frame (bodywork and chassis), each tracked
+    if p.endswith("N03_s.mp4") and ts >= 26.0:   # badge on the roll-hoop post, left of the engine, with its garbled lettering
+        if ts <= 28.35: state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3))(fr, [0, 150, 700, 760])   # until the panel leaves frame
+        fx.erase_yellow_marks(fr, [0, 150, 700, 760])
+    if p.endswith("N09.mp4") and ts <= 35.6:     # same post badge as the camera moves on
+        state.setdefault((p, "panel"), fx.PanelBadgeEraser(keep=3))(fr, [0, 0, 700, 600])
+        fx.erase_yellow_marks(fr, [0, 0, 700, 600])
+    if p.endswith("N03_s.mp4") and ts >= 12.6:   # every badge in frame (bodywork and chassis), each tracked
         state.setdefault((p, "multi"), fx.MultiShield(smin=90, vmin=25))(fr, [0, 0, W, H])   # the chassis badge sits in deep shadow
     if p.endswith("N18.mp4") and ts >= 35.3:
         state.setdefault((p, "k18"), fx.ShieldToDecal(smin=70, vmin=40))(fr, _zone(fx.track_box(K18_SHIELD, ts), 60, 120, 160, 120), "black")   # dim badge in this dark shot

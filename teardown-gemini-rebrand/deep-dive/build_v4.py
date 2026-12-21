@@ -561,6 +561,21 @@ def read_audio(path, t0, dur, tempo=1.0):
     if t0 < 0: x = np.vstack([np.zeros((int(-t0 * SR), 2), np.float32), x])[:n]
     return x[:n]
 
+def grain_bed(pool, n, seed=0, gmin=1.6, gmax=3.2, xf=0.7):
+    """a bed of length n from random grains of pool, crossfaded, so it never repeats on a beat"""
+    gmax = min(gmax, len(pool) / SR - xf - 0.1); gmin = min(gmin, gmax * 0.6)   # short pools: shorter grains
+    if gmin < 0.5 or not np.any(pool): return np.zeros((n, 2), np.float32)
+    rng = np.random.default_rng(seed); X = int(xf * SR)
+    w = np.sin(np.linspace(0, np.pi / 2, X))[:, None]
+    def grain():
+        L = int(rng.uniform(gmin, gmax) * SR) + X
+        s0 = int(rng.uniform(0, len(pool) - L)); return pool[s0:s0 + L]
+    out = grain()
+    while len(out) < n:
+        g = grain()
+        out = np.vstack([out[:-X], out[-X:] * np.cos(np.linspace(0, np.pi / 2, X))[:, None] + g[:X] * w, g[X:]])
+    return out[:n].astype(np.float32)
+
 def lp(x, fc):
     a = math.exp(-2 * math.pi * fc / SR); y = np.empty_like(x); s = np.zeros(x.shape[1:], np.float32)
     for i in range(len(x)): s = (1 - a) * x[i] + a * s; y[i] = s
@@ -639,14 +654,14 @@ def build_audio(starts, total_frames):
             # the room carries on under the panel; the shot's own sound is ducked right down
             place(drone(n_s + 0.8, 52), t_out - 0.4, 0.15)
             place(whoosh(0.9, 0.25), t_out + 0.5)
-            # the steadiest 5 s of the shot's sound near this moment (no gaps), looped forward with long crossfades
-            best = None
-            for off in np.arange(-2.0, 2.01, 0.5):
-                c = read_audio(AUDIO_OF.get(p, p), max(0, a + off), 5.0)
-                fr_ = np.sqrt(np.mean(c[:len(c) // 1200 * 1200].reshape(-1, 1200, 2) ** 2, axis=(1, 2))) + 1e-6
-                score = np.percentile(fr_, 5) / np.median(fr_)
-                if best is None or score > best[0]: best = (score, max(0, a + off))
-            amb = read_audio(AUDIO_OF.get(p, p), best[1], 5.0, tempo=min(0.49, 5.0 / n_s))[:int(n_s * SR)]
+            # a 9 s pool of the shot's own sound around this moment, gaps dropped, then rebuilt as a texture of
+            # random grains (1.6-3.2 s, from random places in the pool) joined by long equal-power crossfades:
+            # no phrase comes back on a fixed beat, so the bed is never heard as a loop
+            pool = read_audio(AUDIO_OF.get(p, p), max(0, a - 4.0), 9.0)
+            fl = 1200; nfr = len(pool) // fl
+            rms = np.sqrt(np.mean(pool[:nfr * fl].reshape(nfr, fl, 2) ** 2, axis=(1, 2))) + 1e-9
+            pool = pool[:nfr * fl].reshape(nfr, fl, 2)[rms > 0.35 * np.median(rms)].reshape(-1, 2)
+            amb = grain_bed(pool, int(n_s * SR), seed=int(a * 100) % 9973)
             ramp = np.minimum(1, np.arange(len(amb)) / SR / 1.0) * np.minimum(1, (len(amb) - np.arange(len(amb))) / SR / 1.2)
             amb *= float(np.clip(0.02 / (np.sqrt(np.mean(amb ** 2)) + 1e-6), 0, 3))   # ~10 dB under the clips' level
             place(amb * ramp[:, None], t_out, 1.0)

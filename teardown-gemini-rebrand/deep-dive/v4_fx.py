@@ -320,7 +320,7 @@ class ShieldToDecal:
         self.box = b
         return self.paint(fr, b, on)
 
-    def paint(self, fr, b, on="red"):
+    def paint(self, fr, b, on="red", decal_alpha=1.0):
         sx0, sy0, sx1, sy1 = b; sw, sh = sx1 - sx0, sy1 - sy0
         rx0, ry0 = int(max(0, sx0 - self.text_left * sw)), int(max(0, sy0 - 0.32 * sh))
         rx1, ry1 = int(min(W, sx1 + 0.12 * sw)), int(min(H, sy1 + 0.12 * sh))
@@ -336,6 +336,8 @@ class ShieldToDecal:
         base = cv2.GaussianBlur(base, (0, 0), 2.0)
         mk = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 3)[:, :, None]
         out = win.astype(np.float32) * (1 - mk) + base.astype(np.float32) * mk
+        if decal_alpha <= 0:   # paint-out only
+            win[:] = np.clip(out, 0, 255).astype(np.uint8); return fr
         # decal: white BYTEFLARE, height ~ 0.5 of the badge, shaded by the paint's brightness
         dh = int((ry1 - ry0) * 0.55); dw = int(rx1 - rx0)
         D = decal_layer(dw, dh)
@@ -345,7 +347,7 @@ class ShieldToDecal:
         D = cv2.GaussianBlur(D, (0, 0), 0.7)[:shade.shape[0], :shade.shape[1]]
         oc = occl[dy:dy + D.shape[0], dx:dx + D.shape[1]].astype(np.float32)
         oc = cv2.GaussianBlur(oc, (0, 0), 1.5) if oc.size else oc
-        a = (D * 0.93 * (1 - np.clip(oc * 1.5, 0, 1)))[:, :, None]
+        a = (D * 0.93 * decal_alpha * (1 - np.clip(oc * 1.5, 0, 1)))[:, :, None]
         col = np.array([236, 236, 236], np.float32) * shade[:D.shape[0], :D.shape[1], None]
         reg = out[dy:dy + D.shape[0], dx:dx + D.shape[1]]
         reg[:] = reg * (1 - a) + col * a
@@ -445,7 +447,7 @@ class MultiShield:
                 if dist < 120 and tr["hit"] is None and (best is None or dist < best[0]): best = (dist, tr)
             if best: best[1]["hit"] = d
             else:
-                o = ShieldToDecal(); o.box = d; self.tracks.append(dict(obj=o, hit=d, miss=0))
+                o = ShieldToDecal(); o.box = d; self.tracks.append(dict(obj=o, hit=d, miss=0, age=0))
         keep = []
         for tr in self.tracks:
             o = tr["obj"]
@@ -455,7 +457,8 @@ class MultiShield:
                 o.box = d if (fast or d[0] <= 4 or o.box[0] <= 4) else [0.6 * p + 0.4 * q for p, q in zip(o.box, d)]
             else:
                 tr["miss"] += 1
-                if tr["miss"] > 6: continue
+                if tr["miss"] > 12: continue
+            tr["age"] += 1
             keep.append(tr)
         self.tracks = keep
         for tr in self.tracks:
@@ -468,7 +471,8 @@ class MultiShield:
             if b[2] - b[0] < 30:   # tiny badge: too small to carry lettering, just take its yellow out
                 recolour_yellow(fr, [b[0] - 6, b[1] - 6, b[2] + 6, b[3] + 6], "red" if red else "black")
             else:
-                tr["obj"].paint(fr, b, "red" if red else "black")
+                # on the red paint the badge becomes a BYTEFLARE decal that fades in; on black carbon it is just painted out
+                tr["obj"].paint(fr, b, "red" if red else "black", min(1.0, tr["age"] / 10.0) if red else 0.0)
         return fr
 
 
@@ -485,3 +489,81 @@ def residual_yellow(fr, zone, amin=60):
         rg = hsv[max(0, y - 14):y + h + 14, max(0, x - 14):x + w + 14]
         red = float(((rg[:, :, 1] > 110) & ((rg[:, :, 0] < 10) | (rg[:, :, 0] > 165))).mean()) > 0.25
         recolour_yellow(fr, b, "red" if red else "black")
+
+
+def erase_yellow_marks(fr, zone, smin=115, vmin=30, amin=100, amax=6000):
+    """strongly yellow marks (a badge on a post or bracket) painted out from the surface around them"""
+    x0, y0, x1, y1 = [int(v) for v in zone]
+    sub = fr[y0:y1, x0:x1]
+    hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
+    m = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 38) & (hsv[:, :, 1] > smin) & (hsv[:, :, 2] > vmin)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    keep = np.zeros_like(m)
+    for i in range(1, n):
+        if amin <= st[i][4] <= amax: keep[lab == i] = 1
+    if not keep.any(): return fr
+    keep = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))   # the horse and the rim of the badge too
+    sub[:] = cv2.inpaint(sub, keep * 255, 7, cv2.INPAINT_TELEA)
+    return fr
+
+
+class PanelBadgeEraser:
+    """A yellow badge on black carbon with garbled AI lettering (and a small tricolour) to its left: paint the badge,
+    the lettering and the stripe out as plain panel. The badge is found by its yellow; the patch to clean spans from the
+    frame's left edge to just past the badge, from a little above it to its foot. Inside that patch every pixel that
+    stands out from the dark panel (light text, colour) is masked and inpainted, then panel grain is laid back."""
+    def __init__(self, smin=90, vmin=30, keep=12):
+        self.smin, self.vmin, self.keep = smin, vmin, keep
+        self.box, self.miss = None, 0
+
+    def __call__(self, fr, zone):
+        x0, y0, x1, y1 = [int(v) for v in zone]
+        sub = fr[y0:y1, x0:x1]
+        hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
+        m = ((hsv[:, :, 0] >= 14) & (hsv[:, :, 0] <= 38) & (hsv[:, :, 1] > self.smin) & (hsv[:, :, 2] > self.vmin)).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+        best = max(range(1, n), key=lambda i: st[i][4], default=None)
+        if best is not None and st[best][4] >= 300:
+            bx, by, bw, bh = st[best][:4]
+            self.box, self.miss = (bx + x0, by + y0, bw, bh), 0
+        else:
+            self.miss += 1
+            if self.box is None or self.miss > self.keep: return fr
+        bx, by, bw, bh = self.box
+        iX0, iY0 = 0, int(by - 0.35 * bh); iX1, iY1 = int(bx + bw + 0.15 * bw), int(by + bh + 0.1 * bh)
+        M = 40   # margin around the patch so the blend fades out inside the window, never at its edge
+        X0, Y0 = max(0, iX0 - M), max(0, iY0 - M); X1, Y1 = min(fr.shape[1], iX1 + M), min(fr.shape[0], iY1 + M)
+        if iX1 - iX0 < 20 or iY1 - iY0 < 20 or X1 <= X0 or Y1 <= Y0: return fr
+        P = fr[Y0:Y1, X0:X1]
+        g = cv2.cvtColor(P, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        bg = cv2.medianBlur(np.clip(g, 0, 255).astype(np.uint8), 31).astype(np.float32)
+        ph = cv2.cvtColor(P, cv2.COLOR_BGR2HSV)
+        mk = ((g - bg > 18) | ((ph[:, :, 1] > 70) & (ph[:, :, 2] > 35))).astype(np.uint8)
+        yy = np.arange(P.shape[0])[:, None]; xx = np.arange(P.shape[1])[None, :]
+        inner = (xx >= iX0 - X0) & (xx < iX1 - X0) & (yy >= iY0 - Y0) & (yy < iY1 - Y0)
+        inbadge = inner & (xx >= bx - X0 - 0.1 * bw) & (yy >= by - Y0 - 0.05 * bh)
+        mk[~inner] = 0
+        mk[inbadge] = 1   # the whole badge, horse and rim included
+        mk = cv2.dilate(mk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        if mk.sum() == 0: return fr
+        fill = cv2.inpaint(P, mk * 255, 9, cv2.INPAINT_TELEA).astype(np.float32)
+        # smooth the fill so the inpaint streaks don't show, then lay back fine grain from the clean panel
+        fill = cv2.GaussianBlur(fill, (0, 0), 3)
+        rng = np.random.default_rng(int(by * 7 + bx))
+        clean = P.astype(np.float32)[mk == 0]
+        sd = float(np.clip(np.std(clean - cv2.GaussianBlur(P.astype(np.float32), (0, 0), 2)[mk == 0]) if clean.size else 2.0, 1.0, 4.0))
+        fill += rng.normal(0, sd, fill.shape[:2]).astype(np.float32)[:, :, None]
+        mk2 = cv2.dilate(mk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25)))
+        edge = np.ones_like(mk, np.float32)   # alpha forced to 0 on the window's inner sides (not at the frame edge)
+        if Y0 > 0: edge[:12] = 0
+        if X1 < fr.shape[1]: edge[:, -12:] = 0
+        if Y1 < fr.shape[0]: edge[-12:] = 0
+        ring = (mk2 > 0) & (mk == 0)
+        if ring.any():   # match the fill's tone to the panel right around it, so no patch edge shows
+            fill += (P.astype(np.float32)[ring].mean(0) - fill[ring].mean(0))[None, None, :] * 0.8
+        a = cv2.GaussianBlur(mk2.astype(np.float32), (0, 0), 7)[:, :, None]
+        a = np.maximum(a, cv2.GaussianBlur(mk.astype(np.float32), (0, 0), 2)[:, :, None]) * edge[:, :, None]
+        P[:] = np.clip(P * (1 - a) + fill * a, 0, 255).astype(np.uint8)
+        return fr
