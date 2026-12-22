@@ -76,31 +76,31 @@ def caption_alpha(ts, c0, c1, t_item, T_item, guard=1.1):
     a *= ease((t_item - guard) / 0.5) * ease((T_item - guard - t_item) / 0.5)
     return a
 
-def maths_caption(title, sub, x, rule=1.0):
+def maths_caption(title, sub, x, rule=1.0, y=890):
     """a working line you can actually read: gold name, the sum large and white under it"""
-    L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); y = 890
+    L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
     d.rectangle([x, y, x + int(48 * rule), y + 2], fill=RED + (255,))
     track(d, (x, y + 18), title, font("Inter-SemiBold.otf", 26), GOLD + (255,), 4)
-    d.text((x, y + 60), sub, font=font("Inter-Medium.otf", 40), fill=WH + (255,))
+    for k, ln in enumerate(sub.split("\n")): d.text((x, y + 60 + 52 * k), ln, font=font("Inter-Medium.otf", 40), fill=WH + (255,))
     return shadowed(np.array(L), blur=9, strength=0.9)
 
-def draw_caption(fr, title, sub, a, cache, x=112, big=False):
+def draw_caption(fr, title, sub, a, cache, x=112, big=False, at=None):
     global VIG
     if a <= 0: return
     if VIG is None: VIG = bottom_vignette()
-    blend(fr, VIG, a)
+    if at: x = at[0]          # placed elsewhere in the picture: no darkening along the bottom
+    else: blend(fr, VIG, a)
     q = round(a * 20) / 20   # 21 fade levels per caption (unbounded keys ran the render out of memory)
-    key = (title, sub, x, big, q if q < 1 else 1.0)
+    key = (title, sub, x, big, at, q if q < 1 else 1.0)
     if key not in cache:
-        L = (maths_caption if big else soft_caption)(title, sub, x, rule=ease(a * 1.4))
+        L = (maths_caption if big else soft_caption)(title, sub, x, rule=ease(a * 1.4), **(dict(y=at[1]) if at else {}))
         if q < 1: L = np.roll(L, int(14 * (1 - a)), axis=0)
         cache[key] = L
     blend(fr, cache[key], a)
 
 # ---------------------------------------------------------------- chapter titles over moving footage
-def chapter_layer(num, kicker, title, y=300):
+def chapter_layer(num, kicker, title, y=300, x=120):
     L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
-    x = 120
     fk, fn, ft = font("Inter-SemiBold.otf", 22), font("Inter-Light.otf", 30), font("Inter-Bold.otf", 70)
     track(d, (x, y), f"{num}", fn, RED + (255,), 2)
     track(d, (x + 56, y + 6), kicker, fk, GOLD + (255,), 6)

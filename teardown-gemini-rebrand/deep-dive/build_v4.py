@@ -82,7 +82,9 @@ def put_wm(frame, a=1.0):
 
 # ---------------------------------------------------------------- decoding
 HD_SRC = set()   # sources already at 1080p
+VIDEO_OF = {}   # a source's AI-upscaled picture: path -> (file, seconds it covers); everything else still goes by the source's own path
 def decode(path, t0, dur, speed=1.0, interp="mci"):
+    if path in VIDEO_OF and t0 + dur <= VIDEO_OF[path][1]: path = VIDEO_OF[path][0]
     vf = []
     if speed != 1.0 and interp == "blend":   # frame blending: no warping, safe across light flashes and morphs
         vf.append(f"setpts=PTS/{speed},framerate=fps={FPS}:interp_start=0:interp_end=255:scene=100")
@@ -368,7 +370,12 @@ import v5_scene2_fx as S2
 import v5_scene1_fx as S1FX
 import v5_small_decal as SMALL
 _decal = {}
+GRADE = None    # build_v5 sets this: the finishing grade, on the cleaned picture and under every overlay
 def clean_frame(fr, p, ts):
+    fr = clean_marks(fr, p, ts)
+    return GRADE(fr, p) if GRADE else fr
+
+def clean_marks(fr, p, ts):
     if p in LAB_HD:   # cropped lab close-ups: trim the last pixels of Gemini's panel border at the edges
         fr = cv2.resize(fr[10:H - 10, 18:W - 18], (W, H), interpolation=cv2.INTER_LANCZOS4)
     if p == N16:      # lab clip not upscaled separately: crop to the clean render inside Gemini's HUD
@@ -526,13 +533,13 @@ def decorate(fr, it, j, n):
         blend_rgba(fr, hud, ease(t / 0.5) * ease((T - t) / 0.4))
     cx = 360 if tele else 112
     for (c0, c1, ti, su) in o.get("caps", []):
-        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T), caps_cache, cx, **(dict(big=True) if o.get("maths") else {}))
+        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T), caps_cache, cx, **(dict(big=True, at=o.get("caps_at")) if o.get("maths") else {}))
     if o.get("hcaps"):
         ti, su = o["hcaps"]
         fx.draw_caption(fr, ti, su, ease((t - 1.2) / 0.8) * ease((T - 1.2 - t) / 0.6), caps_cache, 112)
     if o.get("chapter"):
         ck = ("chap",) + tuple(o["chapter"])
-        if ck not in caps_cache: caps_cache[ck] = fx.chapter_layer(*o["chapter"], y=o.get("chapter_y", 300))
+        if ck not in caps_cache: caps_cache[ck] = fx.chapter_layer(*o["chapter"], y=o.get("chapter_y", 300), x=o.get("chapter_x", 120))
         fx.draw_chapter(fr, caps_cache[ck], t, o.get("chapter_t", 1.2), o.get("chapter_hold", 4.2))
     if o.get("title"):
         t0, t1 = o["title"]

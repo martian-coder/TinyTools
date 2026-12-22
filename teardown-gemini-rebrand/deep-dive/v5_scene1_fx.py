@@ -225,9 +225,11 @@ def livery(fr, fi):
     D = _data()
     clip = "1" if fi < CUT else "2"
     Hs, Ha = D.get("side" + clip, {}).get(str(fi)), D.get("air" + clip, {}).get(str(fi))
-    if Ha is not None:   # the AI roundel goes (painted out in the red), then 01 is printed there
+    if Ha is not None and (clip == "2" or fi >= 190):   # the AI roundel goes (painted out in the red), then 01 is printed there
         Ha = np.float64(Ha)
         _inpaint_warped(fr, Ha, _circle(ROUNDEL2 if clip == "2" else ROUNDEL1))
+    if clip == "1":   # the first clip wears the opening car's livery
+        import v5_livery2; return v5_livery2.paint(fr, fi)
     # (the grey sticker strip under the cover is taken out by v5_small_decal, steadily over time)
     for tr, text, x0, y0, x1, y1, sp in DECALS:
         if not tr.endswith(clip): continue
