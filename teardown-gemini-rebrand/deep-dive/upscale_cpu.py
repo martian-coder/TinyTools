@@ -3,7 +3,7 @@ Real-ESRGAN realesr-general-x4v3 (denoise 0.5), the model the opening scene was 
 (github.com/xinntao/Real-ESRGAN, release v0.2.5.0). 4x up, area-averaged to 1080p, a quarter of the plain upscale mixed
 back so metal keeps its texture. Clips are cropped before upscaling, past the simulator's menus and the generator mark."""
 import sys, os, glob, subprocess, time
-import cv2, numpy as np, torch, clean_journal
+import cv2, numpy as np, torch, clean_journal, clean_tyres, livery_rebuild
 from torch import nn
 HERE = os.path.dirname(os.path.abspath(__file__)); UP = os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0")
 #       source, first frame, last frame, crop x0 y0 w h (source px), working width, pointer lines painted out
@@ -17,6 +17,10 @@ JOBS = {"N05_air": (UP + "/781db0e3*", 0, 125, (222, 128, 838, 471), 838, False)
         "N00_diff": (UP + "/511b75a7*", 612, 728, (0, 0, 1280, 720), 1280, "star"),
         "TRK": (UP + "/2fe9e65f*", 132, 239, (0, 0, 1280, 720), 1280, "star"),
         "COOL": (UP + "/142d8910*", 756, 958, (0, 0, 1280, 720), 1280, "star"),
+        "TOP": (UP + "/7bfe3e21*", 368, 479, (0, 0, 1280, 720), 1280, "tyres"),
+        "REAR": (UP + "/2fe9e65f*", 0, 82, (0, 0, 1280, 720), 1280, "star"),
+        "BLACK": (UP + "/88df56be*", 792, 969, (0, 0, 1280, 720), 1280, "tyres"),
+        "RED": (UP + "/2c14fd83*", 804, 921, (0, 0, 1280, 720), 1280, "tyres"),
         "SOUND": (UP + "/511b75a7*", 752, 980, (0, 0, 1280, 720), 1280, "star")}
 _m = np.zeros((720, 1280), np.uint8); cv2.circle(_m, (1160, 600), 36, 255, -1)
 _a = cv2.GaussianBlur(_m.astype(np.float32) / 255, (0, 0), 4)[..., None]; _k = 1 - cv2.dilate(_m, np.ones((9, 9))) / 255.
@@ -108,7 +112,9 @@ if __name__ == "__main__":
         for i in range(a, b + 1):
             ok, f = c.read()
             if not ok: break
-            if clean == "star": f = unstar(f)
+            if clean in ("star", "tyres"): f = unstar(f)
+            if clean == "tyres": f = clean_tyres.clean(f)
+            if job in ("BLACK", "RED"): f = livery_rebuild.paint(f, job, i)
             f = f[y:y + h, x:x + w]
             if clean == "journal": f = clean_journal.clean(f, i - a)
             if clean is True: f = no_pointers(f, i - a)

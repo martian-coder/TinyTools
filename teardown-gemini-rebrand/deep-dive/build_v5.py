@@ -31,7 +31,8 @@ B.AUDIO_OF.update({N00F: B.HERE + "/src1080/N00_fire.m4a", N05A: B.HERE + "/src1
 
 _up = lambda n: B.HERE + f"/src1080/{n}.mp4"
 FIRE, JRN, CRK, DIF, TRK, COOL, SND = map(_up, ("N14_fire", "N14_journal", "N00_crank", "N00_diff", "TRK", "COOL", "SOUND"))   # the owner's clips (upscale_cpu.py)
-for _p, _s, _o in ((FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
+TOP, REAR, BLACK, REDC = map(_up, ("TOP", "REAR", "BLACK", "RED"))
+for _p, _s, _o in ((TOP, "7bfe3e21", 368), (REAR, "2fe9e65f", 0), (BLACK, "88df56be", 792), (REDC, "2c14fd83", 804), (FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
     B.HD_SRC.add(_p); _g = glob.glob(os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0") + f"/{_s}*"); B.AUDIO_OF[_p] = ((_g or [_p])[0], _o / 24)
 def CG(n, d, **kw):
     """one of our own maths shots (cg_shots.py), with its own sound"""
@@ -117,6 +118,23 @@ SCENES = {
         C(SND, 0.90, 9.50, tin=("fade", 14), maths=True, cap_guard=0.35, caps=[
             (1.6, 4.6, "SOUND IS PRESSURE", "every power stroke ends in a pulse down the pipe"), (5.4, 9.3, "TWO EXHAUSTS", "six cylinders each: 650 pulses a second per side")]),
         CG("wave", 14), CG("tone", 12),
+    ],
+    # ---- 8. WHY TWELVE: the same 3.5 litres as four big cylinders, side by side
+    8: [
+        C(TOP, 0.00, 4.60, tin=("black", 12), chapter=("06", "CHAPTER SIX", "Why Twelve?"), chapter_x=112, chapter_y=84, chapter_t=0.2, chapter_hold=1.4, maths=True, cap_guard=0.35, caps=[
+            (1.9, 4.5, "TWO ROWS OF SIX", "twelve throats, 379 litres of air every second")]),
+        CG("bores", 13), CG("power", 14), CG("shake", 13), CG("cost", 13),
+    ],
+    # ---- 9. GRIP: what holds all that power to the road
+    9: [
+        C(REAR, 0.00, 3.40, tin=("black", 10), chapter=("07", "CHAPTER SEVEN", "Grip"), chapter_x=112, chapter_y=84, chapter_t=0.1, chapter_hold=1.0, maths=True, cap_guard=0.3, caps=[
+            (0.9, 3.4, "POWER IS NOT ENOUGH", "at low speed the engine can push harder than the tyres can hold")]),
+        CG("lift", 13), CG("corner", 13), CG("brake", 10),
+    ],
+    # ---- 10. BACK TOGETHER: the owner's two rebuild clips; the lettering is drawn on as each body closes
+    10: [
+        C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("08", "CHAPTER EIGHT", "Back Together"), chapter_x=112, chapter_y=84, chapter_t=0.2, chapter_hold=1.6),
+        C(REDC, 0.00, 4.88, tin=("fade", 14)),
     ],
 }
 

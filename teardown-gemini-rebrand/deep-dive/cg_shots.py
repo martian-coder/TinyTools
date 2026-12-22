@@ -244,6 +244,13 @@ def sound(n, D):
         for k in range(12): g = np.clip((t - WAVE_T0(k)) / .4, 0, 1); d = ((t + k * per / 12) % per); d = np.minimum(d, per - d); y += g * np.exp(-(d / .00030) ** 2 / 2)
         y = lp(y - lp(y, 40), 2600, 1); y *= 1 - .45 * np.clip((t - WAVE_T0(8)) / 3, 0, 1)
     if n == "tone": k = np.ones(N); y = engine(k * 6000, 4) * np.clip((t - .8) / .3, 0, 1) * np.clip((5.2 - t) / .4, 0, 1) + lp(engine(k * 13000, 12), 3000) * .8 * np.clip((t - 5.4) / .3, 0, 1) * np.clip((11.2 - t) / .8, 0, 1)
+    if n == "bores": y = .6 * hits(D, [2.2 + .09 * k for k in range(12)], f0=90, d=.25, bright=.15) + (t > 7) * (.8 * hits(D, [7 + ((.1 - k / 4) % 1) / 1.1 + j / 1.1 for k in range(4) for j in range(6)], f0=44, d=.6) + .5 * hits(D, [7 + j / 19.2 for j in range(110)], f0=78, d=.2, bright=.15))
+    if n == "power": g = np.clip((t - 1.2) / 6.5, 0, 1); g = g * g * (3 - 2 * g); y = lp(engine(np.maximum(900, 13000 * g)), 2800) * (.35 + .65 * g) * np.clip((D - 3.5 - t) / 2.5, .12, 1)
+    if n == "shake": q = np.radians(150 * t); y = 1.2 * np.sin(2 * np.pi * 46 * t) * np.maximum(0, np.cos(2 * q)) ** 2 + air(D, 60, 400, .5 * np.maximum(0, np.cos(2 * q)) ** 2)
+    if n == "cost": y = hits(D, [.9 + 1.3 * k for k in range(4)] + [6.4, 8.], f0=[70, 66, 62, 58, 46, 46], d=.6) + air(D, 200, 1500, .10)
+    if n == "lift": g = np.clip((t - 1) / 7, 0, 1); g = g * g * (3 - 2 * g); y = air(D, 90, 600, .6 * g ** 1.4) + air(D, 700, 3500, .2 * g ** 2) + hits(D, [5.4], f0=48, d=.9) * .5
+    if n == "corner": g = np.clip((t - 1.4) / 7, 0, 1); g = g * g * (3 - 2 * g); y = air(D, 120, 900, .25 + .4 * g) + lp(engine(6500 + 5500 * g), 2200) * .35 * np.clip(t, 0, 1)
+    if n == "brake": v = np.interp(np.maximum(0, t - 1.6), BR[0][:, 0], BR[0][:, 2]) / 200; v2 = np.interp(np.maximum(0, t - 1.6), BR[1][:, 0], BR[1][:, 2]) / 200; y = air(D, 120, 900, .5 * v2) + (t > 1.6) * air(D, 900, 2600, .25 * v ** .5 * (v > 0)) + hits(D, [1.6, 1.6 + BR[0][-1, 0], 1.6 + BR[1][-1, 0]], f0=50, d=.8) * .6
     y = roomy(y); y = y / max(1e-6, np.percentile(np.abs(y), 99.7)) * .42 + hum; y = np.tanh(y * 1.1) * .8; f = np.clip(np.minimum(t / .15, (D - t) / .35), 0, 1); y *= f; return np.stack([y, .96 * y + .04 * np.roll(y, 300)], 1)
 
 RAW = dict(press=("press", 14), accel=("accel", 12), duo=("duo", 13), v12=("v12", 14), gear=("gear", 14), runup=(None, 12.8), drag=(None, 13), sankey=("142d8910", 13), wave=("511b75a7", 14), tone=("511b75a7", 12),
