@@ -110,12 +110,15 @@ def road(t, v, seed=4):
         cv2.line(g, P(z), P(z2), [k * a for k in col], 2 if z < 9 else 1, cv2.LINE_AA, 4)
     f += cv2.resize(g, (W, H)) * .8 + cv2.resize(cv2.GaussianBlur(cv2.resize(g, (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 5), (W, H)) * 1.5; return np.clip(f, 0, 255)
 def runup(h, t, D):
-    t = max(0, t - .8); i = min(len(RUN) - 1, int(t * 240)); _, v, g, rpm = RUN[i]; k = v * 3.6; g = int(g); h.shade(60, 250, 1860, 830, .62, 110)
-    h.text(560, 320, num(k), WH, 260, BOLD, 1, "r"); h.text(590, 512, "km/h", GR, 48, SEMI); h.text(140, 634, f"GEAR {g}", GOLD, 46, BOLD); h.text(400, 634, num(rpm // 50 * 50) + " rpm", WH, 46, SEMI)
+    t = max(0, t - .8); i = min(len(RUN) - 1, int(t * 240)); _, v, g, rpm = RUN[i]; k = RUN[:i + 1, 1].max() * 3.6; g = int(g);   # the reading never drops back in a gear change
+    h.shade(60, 250, 1860, 830, .62, 110)
+    d = num(k)
+    for j, ch in enumerate(d): h.text(226 + 168 * (j + 3 - len(d)), 320, ch, WH, 260, BOLD, 1, "m")   # fixed places, so no sideways jitter
+    h.text(668, 512, "km/h", GR, 48, SEMI); h.text(140, 634, f"GEAR {g}", GOLD, 46, BOLD); h.text(400, 634, num(rpm // 50 * 50) + " rpm", WH, 46, SEMI)
     for j in range(40): h.poly([(140 + j * 14, 706), (150 + j * 14, 706), (150 + j * 14, 740), (140 + j * 14, 740)], RED if j > 33 else (OR if j > 26 else WH), .95 if j / 40 < rpm / 13400 else .13)
     x0, y0, x1, y1 = 1010, 330, 1790, 740; X = lambda q: x0 + (x1 - x0) * np.asarray(q) / 350; Y = lambda q: y1 - (y1 - y0) * (np.asarray(q) - 5000) / 8600; h.axes(x0, y0, x1, y1, "km/h", "engine revs in each gear", 1.)
     for j, top in enumerate(M.TOP): q = np.array([5200 / 13000 * top, top]); h.line(np.c_[X(q), Y(q / top * 13000)], GOLD if j + 1 == g else GR, 4 if j + 1 == g else 2, 1 if j + 1 == g else .5); h.text(X(top), y0 - 4, str(j + 1), GOLD if j + 1 == g else GR, 25, SEMI, 1, "m")
-    h.dot(X(k), Y(max(5200, rpm)), 11, WH, 1, .8); h.head(140, 880, "FROM REST, IN REAL TIME", 1.); h.text(140, 918, f"{num(rpm)} rpm  \u00f7  {M.GEARS[g-1]:.2f} gearing  \u00d7  2.07 m of tyre  \u00d7  60 minutes  =  {num(k)} km/h" if rpm > 6501 else "away from rest the tyres are the limit: grip, not power", WH, 38)
+    h.dot(X(k), Y(max(5200, rpm)), 11, WH, 1, .8); h.head(140, 880, "FROM REST, IN REAL TIME", 1.); h.text(140, 918, f"{num(rpm * k / max(v * 3.6, 1))} rpm  \u00f7  {M.GEARS[g-1]:.2f} gearing  \u00d7  2.07 m of tyre  \u00d7  60 minutes  =  {num(k)} km/h" if rpm > 6501 else "away from rest the tyres are the limit: grip, not power", WH, 38)
     for tt, s in ((M_100, "100"), (M_200, "200"), (M_300, "300")): 
         if t >= tt: j = int(s[0]) - 1; h.text(140 + j * 270, 230, f"{s} in {tt:.1f} s", WH, 32, SEMI, E(t, tt, .3))
 _at = lambda k: RUN[np.argmax(RUN[:, 1] * 3.6 >= k), 0]; M_100, M_200, M_300 = _at(100), _at(200), _at(300)
