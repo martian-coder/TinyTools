@@ -364,6 +364,7 @@ def n03_box(ts):
             u = (ts - ta) / (tb - ta); return tuple(a_ + (b_ - a_) * u for a_, b_ in zip(ba, bb))
     return k[-1][1]
 import v4_fixes as FIX
+import v5_scene1_fx as S1FX
 _decal = {}
 def clean_frame(fr, p, ts):
     if p in LAB_HD:   # cropped lab close-ups: trim the last pixels of Gemini's panel border at the edges
@@ -382,6 +383,7 @@ def clean_frame(fr, p, ts):
     if p == V2:
         if 1.3 <= ts <= 3.4 or 105.2 <= ts <= 108.2: fr = recolour_nose_badge(fr, ts)
         fr = FIX.fix_V2(fr, ts)
+        if ts <= 20.6: fr = S1FX.fix_v2_scene1(fr, ts)   # scene 1: sixth front trumpet, tracked livery (v5)
     return fr
 
 def recolour_nose_badge(fr, ts):
@@ -451,11 +453,52 @@ def frames_of(it):
             yield fr, j, n
 
 def lerp(ab, u): return ab[0] + (ab[1] - ab[0]) * u
+
+# ---------------------------------------------------------------- heat-bloom join (scene 1, the cut inside master V2)
+BLOOM_C = (980.0, 600.0)   # the engine: the push-in centres on it
+def bloom_env(dt):
+    """strength over time around the join (dt in s, 0 = the swap): rises with the flame burst, falls off after"""
+    return float(np.exp(-(dt / (0.20 if dt < 0 else 0.22)) ** 2)) if abs(dt) < 0.75 else 0.0
+
+def bloom_push(fr, s):
+    if s < 0.01: return fr
+    M = cv2.getRotationMatrix2D(BLOOM_C, 0, 1.0 + 0.035 * s)
+    return cv2.warpAffine(fr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+def heat_bloom(fr, s, baked_wm=False, mix=None):
+    """the hot parts (flames, glowing headers) bloom out in warm light and the exposure flares; the push-in rides on
+    it. mix=(other, a): the two shots are swapped under the flare. The watermark is taken off first and put back
+    after, so it never scales or blooms."""
+    if s < 0.01 and mix is None: return fr
+    if baked_wm: fr = unbake_wm(fr)
+    fr = bloom_push(fr, s)
+    if mix is not None:
+        o, a = mix
+        if baked_wm: o = unbake_wm(o)
+        fr = cv2.addWeighted(bloom_push(o, s), 1 - a, fr, a, 0)
+    f = fr.astype(np.float32) / 255
+    hi = np.clip(f.max(2) - 0.45, 0, 1) * 1.8
+    small = cv2.resize(hi, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
+    g = cv2.GaussianBlur(small, (0, 0), 5) * 1.0 + cv2.GaussianBlur(small, (0, 0), 18) * 2.2
+    g = cv2.resize(g, (W, H), interpolation=cv2.INTER_LINEAR)[..., None] * np.float32([0.32, 0.64, 1.0])
+    warm = np.float32([0.42, 0.70, 1.0])
+    out = f * (1 + 0.8 * s) + (0.04 * s + 0.62 * s ** 4) * warm
+    out = 1 - (1 - np.clip(out, 0, 1)) * (1 - np.clip(g * s * 1.3, 0, 1))
+    fr = (np.clip(out, 0, 1) * 255).astype(np.uint8)
+    if baked_wm: put_wm(fr)
+    return fr
 caps_cache = {}
 def decorate(fr, it, j, n):
     k, p, a, b, o = it
     t = j / FPS; T = n / FPS
     ts = a + t * o.get("speed", 1.0) if k == "clip" else (a + t * o.get("speed", 0.22) if k == "explain" else a)
+    bl = o.get("bloom")   # flame bloom rising into a heat-bloom join (out) or settling after it (in)
+    if bl:
+        side, nb_ = bl
+        dt = (j + 0.5 - (n - nb_ / 2)) / FPS if side == "out" else (j + 0.5 - nb_ / 2) / FPS
+        if abs(dt) >= nb_ / 2 / FPS - 1e-6:   # the overlap itself is bloomed in main(), after the mix
+            sb = bloom_env(dt)
+            if sb > 0.01: fr[:] = heat_bloom(fr, sb, p == V2)
     if k == "explain":
         if p == V2: fr[:] = unbake_wm(fr)
         ek = ("exp", id(it))
@@ -519,7 +562,7 @@ def main():
     starts, T = [], 0
     for it in EDL:
         tin = it[4]["tin"]
-        if tin[0] == "fade" and starts: T -= tin[1]
+        if tin[0] in ("fade", "bloom") and starts: T -= tin[1]
         starts.append(T); T += item_frames(it)
     total = T
     if PREVIEW: total = min(total, int(PREVIEW * FPS))
@@ -536,12 +579,12 @@ def main():
         for k in [k for k in caps_cache if isinstance(k, tuple)]: del caps_cache[k]   # captions of earlier shots
         if RES and ii < RES - 1: continue
         if ii >= STOP: break
-        tin = it[4]["tin"]; n_ov = tin[1] if tin[0] == "fade" and ii > 0 else 0
+        tin = it[4]["tin"]; n_ov = tin[1] if tin[0] in ("fade", "bloom") and ii > 0 else 0
         nb = tin[1] if tin[0] == "black" else 0
         n_it = item_frames(it)
         nxt = EDL[ii + 1][4]["tin"] if ii + 1 < len(EDL) else ("cut",)
         nb_out = nxt[1] if nxt[0] == "black" else 0
-        n_keep = nxt[1] if nxt[0] == "fade" else 0
+        n_keep = nxt[1] if nxt[0] in ("fade", "bloom") else 0
         edl_log.append(dict(i=ii, kind=it[0], src=os.path.basename(it[1]), t0=it[2], t1=it[3], start=round(starts[ii] / FPS, 2), frames=n_it, tin=list(tin)))
         cur_tail = []
         for fr, j, n in frames_of(it):
@@ -554,6 +597,10 @@ def main():
                 prev = prev_tail[j]
                 if tin[0] == "fade":
                     a = ease((j + 1) / (n_ov + 1)); fr = cv2.addWeighted(prev, 1 - a, fr, a, 0)
+                elif tin[0] == "bloom":   # heat-bloom join: the flame burst flares, the shots swap under its peak
+                    dt = (j + 0.5 - n_ov / 2) / FPS
+                    sb = bloom_env(dt); a = ease((j + 0.5) / n_ov * 2.6 - 0.8)   # the swap takes ~4 frames at the peak
+                    fr = heat_bloom(fr, sb, it[1] == V2, mix=(prev, a))
                 else:  # wipe: red scan line sweeps left to right over the render area
                     xw = int(470 + (1585 - 470) * (j + 1) / (n_ov + 1))
                     # HUD bars crossfade; only the render area between them is wiped
@@ -672,6 +719,7 @@ def build_audio(starts, total_frames):
             x = read_audio(src, a_src - PAD, (b_src - a_src) + 2 * PAD, tempo=o.get("speed", 1.0))
             fl = int(2 * PAD * SR); ramp = np.sin(np.linspace(0, np.pi / 2, fl)) ** 1
             x[:fl] *= ramp[:, None]; x[-fl:] *= ramp[::-1, None]
+            if o["tin"][0] == "bloom": place(whoosh(1.0, 0.32), t_out + o["tin"][1] / 2 / FPS - 0.55)
             if o["tin"][0] == "black":   # the sound comes up with the picture out of black
                 fb = min(len(x), int((o["tin"][1] / FPS + 0.6) * SR)); x[:fb] *= (np.linspace(0, 1, fb) ** 2)[:, None]
             g = 1.0
