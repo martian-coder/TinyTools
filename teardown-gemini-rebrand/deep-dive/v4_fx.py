@@ -105,7 +105,7 @@ def chapter_layer(num, kicker, title, y=300, x=120):
     track(d, (x, y), f"{num}", fn, RED + (255,), 2)
     track(d, (x + 56, y + 6), kicker, fk, GOLD + (255,), 6)
     track(d, (x - 3, y + 44), title, ft, WH + (255,), 1)
-    d.rectangle([x, y + 136, x + 360, y + 137], fill=RED + (230,))
+    d.rectangle([x, y + 136, x + min(360, int(d.textlength(title, font=ft))), y + 137], fill=RED + (230,))
     return shadowed(np.array(L), blur=9, strength=0.85)
 
 def left_vignette():

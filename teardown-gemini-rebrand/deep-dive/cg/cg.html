@@ -1,0 +1,68 @@
+<!doctype html><style>body{margin:0;background:#000}</style><script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// BYTEFLARE v5 maths shots. Units: decimetres. Real geometry: 86 x 50.2 mm, 110 mm rod, 60 degree V, six throws 120 degrees apart.
+import * as T from 'three'; import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'; import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'; import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'; import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'; import {Reflector} from 'three/addons/objects/Reflector.js'; import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+const Q=new URLSearchParams(location.search), mode=Q.get('m')||'v12', W=1920,H=1080, D=Math.PI/180;
+const R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); R.setSize(W,H); document.body.append(R.domElement);
+R.toneMapping=T.ACESFilmicToneMapping; R.toneMappingExposure=1.0; R.shadowMap.enabled=true; R.shadowMap.type=T.PCFSoftShadowMap;
+const S=new T.Scene(), cam=new T.PerspectiveCamera(30,W/H,.1,200); S.background=new T.Color(0x030507); S.fog=new T.Fog(0x030507,16,40);
+S.environment=new T.PMREMGenerator(R).fromScene(new RoomEnvironment(),.03).texture; S.environmentIntensity=.30;
+RectAreaLightUniformsLib.init();
+const key=new T.SpotLight(0xfff0dc,mode==='gear'?420:560,40,.36,.9,2); key.position.set(-5,11,8); key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.bias=-.0004; key.shadow.radius=6; S.add(key,key.target);
+const rim=new T.RectAreaLight(0xa9c8f0,7,10,1.4); rim.position.set(4,7.5,-6); rim.lookAt(0,0,0); S.add(rim);
+const fill=new T.RectAreaLight(0xe8eef8,6,4,mode==='gear'?3.2:1.6); fill.position.set(-3,5,14); fill.lookAt(0,1.5,0); S.add(fill); const strip=new T.RectAreaLight(0xffffff,3.2,1.2,8); strip.position.set(-9,3,3); strip.lookAt(0,0,0); S.add(strip);
+function noiseTex(n,f){const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;g.fillStyle='#777';g.fillRect(0,0,n,n);f(g,r,n);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t}
+const rough=noiseTex(1024,(g,r,n)=>{for(let i=0;i<900;i++){const x=r()*n,y=r()*n,k=20+r()*120,v=r()<.5?20:220,q=g.createRadialGradient(x,y,0,x,y,k);q.addColorStop(0,`rgba(${v},${v},${v},.16)`);q.addColorStop(1,`rgba(${v},${v},${v},0)`);g.fillStyle=q;g.fillRect(x-k,y-k,2*k,2*k)}});
+rough.repeat.set(5,5);
+const brushed=noiseTex(512,(g,r,n)=>{for(let i=0;i<5000;i++){const v=90+r()*110;g.fillStyle=`rgba(${v},${v},${v},.22)`;g.fillRect(r()*n,r()*n,40+r()*160,1)}});
+const floor=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:0x0b0d0f,roughness:1,roughnessMap:rough,metalness:0,envMapIntensity:.3,transparent:true,opacity:.84})); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; S.add(floor); const mir=new Reflector(new T.PlaneGeometry(80,80),{textureWidth:960,textureHeight:540,color:0x8a8f96,multisample:4}); mir.rotation.x=-Math.PI/2; mir.position.y=-.004; S.add(mir);
+const M=(c,r,m=1,o={})=>new T.MeshPhysicalMaterial({color:c,roughness:r,metalness:m,...o});
+const steel=M(0x9a9ea3,.27,1,{bumpMap:brushed,bumpScale:.25}), dark=M(0x3d4146,.36,1,{bumpMap:brushed,bumpScale:.3}), alu=M(0xa9adb1,.33,1,{bumpMap:brushed,bumpScale:.2}), bronze=M(0xb07a3c,.32), red=M(0x9c0d1a,.3,.6,{clearcoat:1,clearcoatRoughness:.08}), ringM=M(0x2a2c2f,.3);
+const mesh=(g,m,p)=>{const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;p&&p.add(o);return o};
+const cyl=(r1,r2,h,n=64)=>new T.CylinderGeometry(r1,r2,h,n);
+const rS=.251,L=1.10,bore=.86,throws=[0,240,120,120,240,0], fireA=[0,480,240,600,120,360];
+function piston(){ // origin = gudgeon pin, crown up +y
+ const g=new T.Group(), p=[[0,.30],[.30,.30],[.34,.315],[.425,.315],[.425,.27],[.405,.27],[.405,.245],[.425,.245],[.425,.21],[.405,.21],[.405,.185],[.425,.185],[.425,.12],[.36,.10],[.34,.0],[.30,.0],[.30,.2],[0,.22]].map(a=>new T.Vector2(...a));
+ mesh(new T.LatheGeometry(p,72),alu,g); for(const y of[.2575,.1975]) mesh(cyl(.43,.43,.018),ringM,g).position.y=y;
+ for(const s of[1,-1]){const k=mesh(new T.CylinderGeometry(.425,.40,.34,40,1,true,-.62,1.24),alu,g);k.material=alu.clone();k.material.side=T.DoubleSide;k.rotation.y=s>0?0:Math.PI;k.position.y=-.02}
+ const pin=mesh(cyl(.10,.10,.62),steel,g); pin.rotation.z=Math.PI/2; return g}
+function rod(){ // small end at origin, big end at -y L
+ const g=new T.Group(), ring=(R1,R2,w)=>{const s=new T.Shape();s.absarc(0,0,R1,0,2*Math.PI);const h=new T.Path();h.absarc(0,0,R2,0,2*Math.PI);s.holes.push(h);const e=new T.ExtrudeGeometry(s,{depth:w,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,curveSegments:40});e.translate(0,0,-w/2);e.rotateY(Math.PI/2);return e};
+ mesh(ring(.155,.10,.17),steel,g); mesh(ring(.30,.215,.19),steel,g).position.y=-L; mesh(ring(.215,.19,.18),bronze,g).position.y=-L;
+ const s=new T.Shape();s.moveTo(-.085,-.12);s.lineTo(.085,-.12);s.lineTo(.13,-L+.26);s.lineTo(-.13,-L+.26); const e=new T.ExtrudeGeometry(s,{depth:.05,bevelEnabled:true,bevelSize:.01,bevelThickness:.01});e.translate(0,0,-.025);e.rotateY(Math.PI/2);mesh(e,steel,g);
+ for(const z of[-1,1]){const f=mesh(new T.BoxGeometry(.15,L-.42,.03),steel,g);f.position.set(0,-L/2+.06,z*.10);f.rotation.x=z*-.052; const b=mesh(cyl(.045,.045,.46,24),dark,g);b.position.set(0,-L,z*.255);b.rotation.x=0}
+ return g}
+const flameTex=noiseTex(256,(g,r,n)=>{g.fillStyle='#000';g.fillRect(0,0,n,n);for(let i=0;i<260;i++){const x=r()*n,y=r()*n,k=10+r()*38,q=g.createRadialGradient(x,y,0,x,y,k);q.addColorStop(0,'rgba(255,255,255,.3)');q.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=q;g.fillRect(x-k,y-k,2*k,2*k)}});
+const units=[]; let crank=new T.Group(); const ax=new T.Group(); S.add(ax);
+function web(x,ang){const s=new T.Shape();s.moveTo(-.24,rS+.12);s.absarc(0,rS,.25,Math.PI*.95,.05*Math.PI,true);s.lineTo(.30,-.10);s.absarc(0,-.10,.56,-.12,Math.PI+.12,true);s.closePath();
+ const e=new T.ExtrudeGeometry(s,{depth:.13,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,curveSegments:40});e.translate(0,0,-.065);e.rotateY(Math.PI/2);const m=mesh(e,dark,crank);m.position.x=x;m.rotation.x=ang}
+function cylinder(i,a,x,fire,liner){ const g=new T.Group();g.position.x=x;g.rotation.x=a;ax.add(g); const p=piston(),r=rod();g.add(p,r);
+ const fm=new T.MeshBasicMaterial({color:0xff9a3c,map:flameTex,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}), f=new T.Mesh(cyl(.42,.42,1,48),fm);g.add(f); const l=new T.PointLight(0xff7a22,0,5,2);g.add(l);
+ if(liner){const t=mesh(new T.CylinderGeometry(.435,.435,1.0,80,1,true),new T.MeshPhysicalMaterial({color:0xbfd3e6,transparent:true,opacity:.05,roughness:.05,metalness:0,specularIntensity:.6,side:T.DoubleSide,depthWrite:false}),g);t.castShadow=false;t.position.y=1.42;
+  for(const y of[.93,1.92]){const k=mesh(new T.TorusGeometry(.445,.022,14,90),steel,g);k.rotation.x=Math.PI/2;k.position.y=y}}
+ units.push({g,p,r,f,fm,l,i,a,fire})}
+let h=1.35, look=new T.Vector3(0,.55,0);
+if(mode==='v12'){ const sp=.98; for(let i=0;i<6;i++){const x=(i-2.5)*sp; for(const b of[0,1]) cylinder(i,(b?30:-30)*D,x+(b?.105:-.105),fireA[i]+(b?60:0),true);
+   web(x-.33,throws[i]*D);web(x+.33,throws[i]*D);const pin=mesh(cyl(.21,.21,.6),steel,crank);pin.rotation.z=Math.PI/2;pin.position.set(x,rS*Math.cos(throws[i]*D),rS*Math.sin(throws[i]*D))}
+  for(let i=0;i<7;i++){const j=mesh(cyl(.26,.26,.42),steel,crank);j.rotation.z=Math.PI/2;j.position.x=(i-3)*sp}
+  const fw=mesh(cyl(.92,.92,.14,120),dark,crank);fw.rotation.z=Math.PI/2;fw.position.x=3.38; const rg=mesh(cyl(.97,.97,.07,140),steel,crank);rg.rotation.z=Math.PI/2;rg.position.x=3.38;
+  const sn=mesh(cyl(.16,.16,.9),steel,crank);sn.rotation.z=Math.PI/2;sn.position.x=-3.5;const dm=mesh(cyl(.42,.42,.2,90),red,crank);dm.rotation.z=Math.PI/2;dm.position.x=-3.35 }
+if(mode==='one'){ cylinder(0,0,0,0,true);web(-.33,0);web(.33,0);const pin=mesh(cyl(.21,.21,.6),steel,crank);pin.rotation.z=Math.PI/2;pin.position.y=rS;for(const s of[-1,1]){const j=mesh(cyl(.26,.26,s>0?.16:.6),steel,crank);j.rotation.z=Math.PI/2;j.position.x=s>0?.50:-.7}}
+const gears=[];
+if(mode==='gear'){ const mk=(z,mod,w,m,holes)=>{const rp=z*mod/2,s=new T.Shape(),n=z*4;for(let k=0;k<z;k++){const a=k/z*2*Math.PI,q=2*Math.PI/z;[[0,-1.15],[.2,-1.1],[.33,.0],[.42,.95],[.58,.95],[.67,0],[.8,-1.1]].forEach(([u,v],j)=>{const r=rp+v*mod,x=Math.cos(a+(u-.5)*q)*r,y=Math.sin(a+(u-.5)*q)*r;(k||j)?s.lineTo(x,y):s.moveTo(x,y)})}
+   s.closePath();for(let k=0;k<holes;k++){const a=k/holes*2*Math.PI,p=new T.Path();p.absarc(Math.cos(a)*rp*.62,Math.sin(a)*rp*.62,rp*.17,0,2*Math.PI);s.holes.push(p)}
+   const e=new T.ExtrudeGeometry(s,{depth:w,bevelEnabled:true,bevelSize:.012,bevelThickness:.02,curveSegments:24});e.translate(0,0,-w/2);const g=new T.Group();mesh(e,m,g);const hub=mesh(cyl(rp*.26+.05,rp*.26+.05,w+.24),dark,g);hub.rotation.x=Math.PI/2;const sh=mesh(cyl(.17,.17,3.4),steel,g);sh.rotation.x=Math.PI/2;S.add(g);return{g,rp,z}};
+  const m=.085,a=mk(17,m,.5,steel,0),b=mk(81,m,.42,alu,6);a.g.position.set(-(a.rp+b.rp)*.94,3.92+(a.rp+b.rp)*.0,0);const dd=a.rp+b.rp;b.g.position.set(.9,3.75,0);a.g.position.set(.9-dd,3.75,0);gears.push(a,b) }
+ax.position.y=h; ax.add(crank);
+if(mode==='one')ax.position.y=1.0;
+window.pose=(theta,camT)=>{ // theta: crank degrees (720 per cycle)
+ crank.rotation.x=0; const cr=theta; crank.rotation.x=(mode==='v12'?-30:0)*D+cr*D;
+ for(const u of units){const ph=(cr+throws[u.i])*D-(u.a-(mode==='v12'?-30:0)*D), y=rS*Math.cos(ph)+Math.sqrt(L*L-(rS*Math.sin(ph))**2), z=rS*Math.sin(ph); u.p.position.y=y;u.r.position.y=y;u.r.rotation.x=-Math.asin(z/L);
+  const age=((theta-u.fire)%720+720)%720, on=age<170?Math.pow(1-age/170,1.1)*Math.min(1,age/8+.35):0, top=y+.315, head=rS+L+.315+.05;u.f.visible=on>0;u.f.scale.y=Math.max(.02,head-top);u.f.position.y=(head+top)/2;u.fm.opacity=on*1.0;u.fm.color.setRGB(1.6*on+.6,.62*on+.18,.16*on+.03);u.fm.map.offset?.set(theta*.004,theta*.006);u.l.position.y=(head+top)/2;u.l.intensity=on*(mode==='one'?9:5)}
+ if(gears.length){const[a,b]=gears;a.g.rotation.z=theta*D;b.g.rotation.z=-theta*D*a.z/b.z+Math.PI/b.z}
+ const C=window.CAM[mode];const k=camT;cam.position.set(...C.p.map((v,i)=>v+(C.q[i]-v)*k));cam.fov=C.f;cam.updateProjectionMatrix();cam.lookAt(...C.l);floor.material.roughnessMap=rough;cmp.render()};
+window.CAM={v12:{p:[-5.6,4.3,7.6],q:[-3.4,3.7,8.6],l:[.25,1.42,0],f:31},one:{p:[5.0,2.5,2.6],q:[4.7,2.2,3.2],l:[0,1.72,-1.05],f:29},gear:{p:[-6.2,5.2,12.6],q:[-4.4,4.7,13.2],l:[2.5,3.5,0],f:32}};
+const cmp=new EffectComposer(R,new T.WebGLRenderTarget(W,H,{type:T.HalfFloatType,samples:4}));cmp.addPass(new RenderPass(S,cam));cmp.addPass(new UnrealBloomPass(new T.Vector2(W/2,H/2),.38,.55,1.0));cmp.addPass(new OutputPass());
+window.ready=true;
+</script>
