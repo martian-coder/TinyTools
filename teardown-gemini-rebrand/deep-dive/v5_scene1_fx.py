@@ -228,8 +228,7 @@ def livery(fr, fi):
     if Ha is not None:   # the AI roundel goes (painted out in the red), then 01 is printed there
         Ha = np.float64(Ha)
         _inpaint_warped(fr, Ha, _circle(ROUNDEL2 if clip == "2" else ROUNDEL1))
-    if Hs is not None and clip == "1" and fi >= 180:
-        erase_sticker(fr, np.float64(Hs))
+    # (the grey sticker strip under the cover is taken out by v5_small_decal, steadily over time)
     for tr, text, x0, y0, x1, y1, sp in DECALS:
         if not tr.endswith(clip): continue
         Hm = Hs if tr.startswith("side") else Ha

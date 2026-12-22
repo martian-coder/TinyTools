@@ -92,7 +92,8 @@ def fix_K(fr, ts, p, state):
         fx.clean_dark_glyphs(fr, [int(v) for v in fx.track_box(K_REAR_TYRE, ts)])
     if 13.0 <= ts <= 21.5:   # the far front tyre in the sidepod close-ups (ring not tracked)
         fx.clean_dark_glyphs(fr, [40, 240, 600, 820])
-    if 7.8 <= ts < 13.4:   # badge small and half behind the tyre: recolour, then the horse and lettering out too
+    walk = p.endswith("N03_s.mp4") and 2.24 <= ts <= 16.6   # v5 scene 1: v5_scene2_fx does the badge here
+    if 7.8 <= ts < 13.4 and not walk:   # badge small and half behind the tyre: recolour, then the horse and lettering out too
         b = _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16)
         cb = fx.track_box(K_SHIELD_SIDEPOD, ts); cb = [cb[0] - 0.45 * (cb[2] - cb[0]), cb[1] - 14, cb[2] + 10, cb[3] + 10]   # lettering runs left
         fx.erase_marks_on_red(fr, cb)   # badge and its lettering, as red paint
@@ -115,7 +116,7 @@ def fix_K(fr, ts, p, state):
     if keep is not None: kz, kp = keep; fr[kz[1]:kz[3], kz[0]:kz[2]] = kp
     if p.endswith("N03_s.mp4") and 21.5 <= ts <= 23.65:   # bodywork lifting fast: its badge on a measured track
         decal_on_lift(fr, ts, state, p)
-    if p.endswith("N03_s.mp4") and ts >= 12.6:   # every badge in frame (bodywork and chassis), each tracked
+    if p.endswith("N03_s.mp4") and ts >= 12.6 and not walk:   # every badge in frame (bodywork and chassis), each tracked
         state.setdefault((p, "multi"), fx.MultiShield(smin=90, vmin=25))(fr, [0, 0, W, H])   # the chassis badge sits in deep shadow
     if p.endswith("N18.mp4") and ts >= 34.3:   # dim badge on black carbon with lettering to its left: painted out as panel
         state.setdefault((p, "k18"), fx.PanelBadgeEraser(smin=70, vmin=35, keep=4, edge_x=60, jump=140))(fr, [0, 150, 700, 700])

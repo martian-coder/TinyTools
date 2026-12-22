@@ -31,7 +31,7 @@ SRC1080 = os.environ.get("BF_SRC1080")
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not ASSETS and not os.path.isdir(SP):   # a plain checkout (the owner's PC): every input comes from the repo
     SP, WM = HERE + "/assets", HERE + "/assets/wm-1080.png"
-    if not SRC1080 and os.path.isdir(HERE + "/src1080"): SRC1080 = HERE + "/src1080"
+if not SRC1080 and os.path.isdir(HERE + "/src1080"): SRC1080 = HERE + "/src1080"   # always the sharp masters
 FPS, W, H, SR = 24, 1920, 1080, 48000
 OUT = sys.argv[1]
 PREVIEW = float(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
@@ -122,7 +122,7 @@ def lower_third(title, sub, x=96):
     track_text(d, (x + 26, y + 14), title, ft, WH, 4); d.text((x + 26, y + 60), sub, font=fs, fill=(196, 198, 202))
     return np.array(L)
 
-def title_card(kick, l1, l2, spec, mono, tag=True, big=None, yo=0):
+def title_card(kick, l1, l2, spec, mono, tag=True, big=None, yo=0, size=118):
     L = new_layer(); d = ImageDraw.Draw(L)
     for i in (range(460) if yo == 0 else ()):  # bottom shade for legibility
         d.line([(0, H - 1 - i), (W, H - 1 - i)], fill=(0, 0, 0, int(200 * (1 - i / 460) ** 1.6)))
@@ -136,12 +136,12 @@ def title_card(kick, l1, l2, spec, mono, tag=True, big=None, yo=0):
         track_text(d, (x0 - 8, 520 + yo), big, font("InterDisplay-Black.otf", 220), RED, 0)
         x0 = 120 + text_w(d, big, font("InterDisplay-Black.otf", 220), 0) + 40
     track_text(d, (x0, 600 + yo), kick, font("Inter-SemiBold.otf", 26), GOLD, 5)
-    T = font("InterDisplay-Black.otf", 118)
+    T = font("InterDisplay-Black.otf", size)
     track_text(d, (x0 - 4, 640 + yo), l1, T, WH, -1)
-    track_text(d, (x0 - 4, 762 + yo), l2, T, GOLD, -1)
-    track_text(d, (x0, 912 + yo), spec, font("Inter-SemiBold.otf", 26 if yo == 0 else 21), WH, 4 if yo == 0 else 2)
-    d.rectangle([x0, 960 + yo, x0 + (760 if yo == 0 else 620), 962 + yo], fill=RED)
-    d.text((x0, 978 + yo), mono, font=font("mono:Regular", 22), fill=GREY)
+    track_text(d, (x0 - 4, 640 + int(size * 1.034) + yo), l2, T, GOLD, -1)
+    track_text(d, (x0, 912 - 2 * (118 - size) + yo), spec, font("Inter-SemiBold.otf", 26 if yo == 0 else 21), WH, 4 if yo == 0 else 2)
+    d.rectangle([x0, 960 - 2 * (118 - size) + yo, x0 + (760 if yo == 0 else 620), 962 - 2 * (118 - size) + yo], fill=RED)
+    d.text((x0, 978 - 2 * (118 - size) + yo), mono, font=font("mono:Regular", 22), fill=GREY)
     if tag:
         f = font("Inter-SemiBold.otf", 22); t = "ENGINEERING SPECIAL"; tw = text_w(d, t, f, 5)
         d.rectangle([W - 120 - tw - 36, 64, W - 120, 108], outline=WH + (230,), width=2)
@@ -366,6 +366,7 @@ def n03_box(ts):
 import v4_fixes as FIX
 import v5_scene2_fx as S2
 import v5_scene1_fx as S1FX
+import v5_small_decal as SMALL
 _decal = {}
 def clean_frame(fr, p, ts):
     if p in LAB_HD:   # cropped lab close-ups: trim the last pixels of Gemini's panel border at the edges
@@ -385,6 +386,7 @@ def clean_frame(fr, p, ts):
     if p == V2:
         if 1.3 <= ts <= 3.4 or 105.2 <= ts <= 108.2: fr = recolour_nose_badge(fr, ts)
         fr = FIX.fix_V2(fr, ts)
+        if ts <= 9.62: fr = SMALL.erase(fr, ts, p)       # the second, smaller BYTEFLARE baked in beside the big one
         if ts <= 20.6: fr = S1FX.fix_v2_scene1(fr, ts)   # scene 1: sixth front trumpet, tracked livery (v5)
     return fr
 
@@ -524,19 +526,20 @@ def decorate(fr, it, j, n):
         blend_rgba(fr, hud, ease(t / 0.5) * ease((T - t) / 0.4))
     cx = 360 if tele else 112
     for (c0, c1, ti, su) in o.get("caps", []):
-        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T), caps_cache, cx)
+        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T), caps_cache, cx, **(dict(big=True) if o.get("maths") else {}))
     if o.get("hcaps"):
         ti, su = o["hcaps"]
         fx.draw_caption(fr, ti, su, ease((t - 1.2) / 0.8) * ease((T - 1.2 - t) / 0.6), caps_cache, 112)
     if o.get("chapter"):
         ck = ("chap",) + tuple(o["chapter"])
-        if ck not in caps_cache: caps_cache[ck] = fx.chapter_layer(*o["chapter"])
+        if ck not in caps_cache: caps_cache[ck] = fx.chapter_layer(*o["chapter"], y=o.get("chapter_y", 300))
         fx.draw_chapter(fr, caps_cache[ck], t, o.get("chapter_t", 1.2))
     if o.get("title"):
         t0, t1 = o["title"]
         if "title" not in caps_cache:
             caps_cache["title"] = title_card("BYTEFLARE RACING  |  TECHNICAL DOCUMENTARY", "INSIDE THE", "V12",
-                                             "3.5L V12  •  13,000 RPM  •  820 HP  •  100% DISASSEMBLED", "UNIT: V12-3500 // CHASSIS: 01", yo=-430)
+                                             "3.5L V12  •  13,000 RPM  •  820 HP  •  100% DISASSEMBLED", "", yo=-430) if not o.get("title_clean") else title_card(
+                                             "TECHNICAL DOCUMENTARY", "INSIDE THE", "V12", "3.5L V12  •  13,000 RPM  •  820 HP", "", tag=False, yo=-500, size=98)
         blend_rgba(fr, caps_cache["title"], ease((t - t0) / 1.6) * ease((t1 - t) / 1.4))
     if o.get("card"):
         num, kick, l1, l2 = o["card"]; ck = ("card", num)

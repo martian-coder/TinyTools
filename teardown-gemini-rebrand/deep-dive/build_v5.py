@@ -22,35 +22,33 @@ def EX(t0, t1, title, lines, boxes, side=None, pw=None):
     """explainer from source time t0 to t1; boxes: [(source time, [x0, y0, x1, y1] in 1080p)] around the part"""
     return dict(t=(t0, t1), title=title, lines=lines, boxes=boxes, side=side, pw=pw)
 
+N00F = B.HERE + "/src1080/N00_fire.mp4"   # the owner's firing cutaway, framed on pistons, headers and crank
+B.HD_SRC.add(N00F)
+
 SCENES = {
-    # ---- 1. OPENING: the car rolls into the garage, the title, then Chapter One: the laser teardown, uncut
+    # ---- 1. ARRIVAL: the car rolls in, the title, the walk-around: one unbroken take, the car stays whole.
+    # It stops at 16.5 s: from 16.6 s the clip has a morphing speck by the mirror, then this car's own cover starts to lift
     1: [
-        C(K, 0.00, 2.17, tin=("black", 30)),
-        C(K, 2.21, 8.00, title=(0.6, 5.4), wm="late"),
-        # the master's own cut (two generated clips meet at 9.625 s) is joined with a heat bloom off the flame burst
-        C(V2, 0.00, 9.625, tin=("fade", 24), chapter=("01", "CHAPTER ONE", "The Teardown"), bloom=("out", 10)),
-        C(V2, 9.62, 20.50, tin=("bloom", 10), bloom=("in", 10), exs=[
-            EX(10.1, 15.6, "Twelve cylinders, 2 x 6",
-               ["3,500 cc / 12 = 292 cc per cylinder", "One firing every 60\u00b0 of crank",
-                "13,000 rpm = 1,300 power strokes/s"],
-               [(9.8, [750, 430, 1170, 780]), (12.5, [740, 400, 1200, 780]), (13.0, [740, 390, 1260, 780]),
-                (13.5, [820, 370, 1320, 800]), (14.0, [860, 370, 1460, 800]), (14.5, [930, 370, 1520, 800]),
-                (15.0, [980, 380, 1560, 790]), (15.6, [1040, 375, 1600, 800])], side="left"),
-            EX(16.0, 20.4, "Engine as the chassis",
-               ["No subframe: the V12 carries the car", "Gearbox + rear suspension bolt to it",
-                "611 kW \u00f7 1,361 rad/s \u2248 450 N\u00b7m"],
-               [(16.0, [1060, 370, 1880, 820]), (17.5, [1000, 380, 1840, 800]), (20.4, [880, 420, 1660, 960])],
-               side="left"),
-        ]),
+        C(K, 0.00, 2.17, tin=("black", 30), wm=False),   # nothing on screen before the title
+        C(K, 2.21, 16.50, tin=("black", 12), title=(0.6, 5.4), title_clean=True, wm="late"),
     ],
-    # ---- 2. WALK-AROUND: the garage car, real speed, ending before its (wrong, 4+4) engine shows under the cover
+    # ---- 2. THE TEARDOWN: the car comes apart, once. Only the first of the master's two clips (true 6 + 6 throughout);
+    # the second one started again with the engine back in the car, seen from where the two rows stack up
     2: [
-        C(K, 8.00, 20.30, tin=("fade", 20), caps=[(9.0, 12.6, "BYTEFLARE RACING  01", "the race car"),
-                                                  (14.0, 19.6, "THE SIDEPOD", "air in for the radiators, out over the floor")]),
+        C(V2, 0.00, 9.56, tin=("fade", 24), chapter=("01", "CHAPTER ONE", "The Teardown"), chapter_y=84, chapter_t=0.9, maths=True,
+          caps=[(5.7, 9.2, "TWELVE TRUMPETS", "2 rows \u00d7 6 = 12, one for every cylinder")]),
+    ],
+    # ---- 3. FIRE: the owner's cutaway running, uncovered; the maths sits on the floor below it
+    3: [
+        C(N00F, 0.00, 17.40, tin=("fade", 14), maths=True, caps=[
+            (0.7, 4.5, "TWELVE CYLINDERS", "86 mm bore, 50.2 mm stroke: 292 cc \u00d7 12 = 3.5 litres"),
+            (5.0, 8.8, "ONE POWER STROKE EVERY 60\u00b0", "720\u00b0 \u00f7 12 cylinders: 1,300 a second at 13,000 rpm"),
+            (9.3, 12.8, "PISTON SPEED", "2 \u00d7 0.0502 m \u00d7 217 rev/s = 21.8 m/s on average"),
+            (13.3, 17.0, "THE CRANKSHAFT", "450 N\u00b7m \u00d7 1,361 rad/s \u2248 612 kW, 820 hp")]),
     ],
 }
 
 if __name__ == "__main__":
     n = int(sys.argv[sys.argv.index("--scene") + 1])
-    B.EDL = SCENES[n]
+    B.EDL = sum(SCENES.values(), []) if n == 0 else SCENES[n]   # 0: every finished scene, joined
     B.main()
