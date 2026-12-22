@@ -70,21 +70,22 @@ def press(h, t, D):
     now = (th + 180) % 720 - 180; curve(h, d, p, X, Y, (now + 180) / 1.5, OR, 5, a)
     for d0, n in ((-90, "squeeze"), (90, "burn"), (270, "out"), (450, "in")): h.text(X(d0), y1 + 14 if d0 != 450 else y1 + 14, n, WH if d0 - 90 <= now < d0 + 90 else GR, 25, SEMI, a, "m")
     h.text(x1, y0 - 44, num(float(np.interp(now, d, p))) + " bar", WH, 34, BOLD, a, "r")
-    x = 1010; h.head(x, 610, "PRESSURE \u00d7 AREA = FORCE", E(t, 2.2)); h.text(x, 652, "area of the piston:  \u03c0 \u00f7 4 \u00d7 86\u00b2 mm = 58.1 cm\u00b2", WH, 34, REG, E(t, 3.)); h.text(x, 704, "100 bar  \u00d7  58.1 cm\u00b2", WH, 34, REG, E(t, 4.6))
+    x = 1010; h.head(x, 610, "PRESSURE \u00d7 AREA = FORCE", E(t, 2.2)); h.text(x, 652, "area of the piston:  \u03c0 \u00f7 4 \u00d7 (86 mm)\u00b2  =  58.1 cm\u00b2", WH, 34, REG, E(t, 3.)); h.text(x, 704, "100 bar  \u00d7  58.1 cm\u00b2", WH, 34, REG, E(t, 4.6))
     h.text(x, 752, num(58 * E(t, 5.6, 1.2)) + " kN", WH, 92, BOLD, E(t, 5.5)); h.text(x + 330, 776, "nearly six tonnes,", GOLD, 34, SEMI, E(t, 7.2)); h.text(x + 330, 818, "on a piston 86 mm wide", GOLD, 34, SEMI, E(t, 7.2)); h.text(x, 890, "and again 108 times every second", WH, 34, REG, E(t, 9.4))
     h.note("shown 700 times slower than real")
 def accel(h, t, D):
+    h.shade(0, 560, 880, 1080, .5)
     th = 130 * t; x0, y0, x1, y1 = 130, 200, 850, 500; a = E(t, .5); X = lambda d: x0 + (x1 - x0) * np.asarray(d) / 360; Y = lambda g: y1 - (y1 - y0) * (np.asarray(g) + 4600) / 11300
     h.axes(x0, y0, x1, y1, "one turn of the crank", "force on the piston, g", a, 0); h.line([(x0, Y(0)), (x1, Y(0))], WH, 1, .35 * a); h.text(x0 - 14, Y(0) - 15, "0", GR, 22, REG, a, "r"); d = np.arange(0, 360.1, 1.); g = -M.piston(d)[1] / 9.80665; now = th % 360; curve(h, d, g, X, Y, now, OR, 5, a)
-    h.text(x1, y0 - 44, num(abs(np.interp(now, d, g)) // 50 * 50) + " g", WH, 34, BOLD, a, "r"); h.text(X(180), Y(g[180]) - 44, "stops and turns at the bottom", GR, 23, REG, a, "m")
+    h.text(x1, y0 - 44, num(abs(np.interp(now, d, g)) // 50 * 50) + " g", WH, 34, BOLD, a, "r"); h.text(X(180), Y(0) - 42, "the bottom: stop and turn", GR, 23, REG, a, "m")
     x = 130; h.head(x, 610, "STOP, TURN, GO: 433 TIMES A SECOND", E(t, 1.6)); h.text(x, 652, "g-force  =  crank radius  \u00d7  spin\u00b2  \u00d7  rod factor", WH, 34, REG, E(t, 2.4)); h.text(x, 704, "25.1 mm  \u00d7  1,361\u00b2  \u00d7  1.23", WH, 34, REG, E(t, 4.))
     h.text(x, 752, num(5800 * E(t, 5., 1.2)) + " g", WH, 92, BOLD, E(t, 4.9)); h.text(x + 370, 776, "a 300 gram piston", GOLD, 34, SEMI, E(t, 6.6)); h.text(x + 370, 818, "pulls like 1.7 tonnes", GOLD, 34, SEMI, E(t, 6.6)); h.text(x, 890, "a fighter pilot pulls about 9", WH, 34, REG, E(t, 8.4)); h.note("shown 600 times slower than real")
 def duo(h, t, D):
-    for x, n, sub, c, v in ((690, "ORDINARY CAR", "2.0 litre, four cylinders", WH, ("6,000", num(M.ROAD["mean"], 1), num(round(M.ROAD["g"], -1)), num(M.ROAD["hp"] / M.ROAD["litres"]))), (1500, "THIS V12", "3.5 litre, twelve cylinders", GOLD, ("13,000", "21.8", "5,800", "234"))):
+    for x, n, sub, c, v in ((764, "ORDINARY CAR", "2.0 litre, four cylinders", WH, ("6,000", num(M.ROAD["mean"], 1), num(round(M.ROAD["g"], -1)), num(M.ROAD["hp"] / M.ROAD["litres"]))), (1562, "THIS V12", "3.5 litre, twelve cylinders", GOLD, ("13,000", "21.8", "5,800", "234"))):
         a = E(t, .6); h.line([(x - 26, 200), (x - 26, 200 + 640 * a)], RED if c is GOLD else GR, 3, .9 * a); h.text(x, 190, n, c, 36, BOLD, a); h.text(x, 236, sub, GR, 26, REG, a)
         for i, (k, u) in enumerate((("revs a minute", ""), ("piston speed", " m/s"), ("force on the piston", " g"), ("power from each litre", " hp"))):
             q = E(t, 1.8 + 2.1 * i); y = 306 + i * 136; h.text(x, y, k, GR, 26, REG, q); h.text(x, y + 30, v[i] + u, c, 60, BOLD, q)
-    h.head(112, 930, "SAME WIDTH OF PISTON, A SHORTER STROKE", E(t, 9.8)); h.text(112, 966, "less distance to travel means it can turn more than twice as fast", WH, 32, REG, E(t, 10.2))
+    h.head(112, 904, "SAME WIDTH OF PISTON, A SHORTER STROKE", E(t, 9.8)); h.text(112, 940, "less distance to travel means it can turn more than twice as fast", WH, 32, REG, E(t, 10.2))
 def v12(h, t, D):
     th = 140 * t; x0, y0, x1, y1 = 1060, 700, 1790, 960; a = E(t, .8); X = lambda d: x0 + (x1 - x0) * np.asarray(d) / 720; Y = lambda q: y1 - (y1 - y0) * (np.asarray(q) + 520) / 2300
     h.shade(980, 640, 1920, 1080, .55); h.axes(x0, y0, x1, y1, "two turns of the crank", "push on the crank", a, 0); d = np.arange(0, 720.1, 2.); h.line([(x0, Y(0)), (x1, Y(0))], WH, 1, .3 * a)
