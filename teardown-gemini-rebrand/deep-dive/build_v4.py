@@ -364,6 +364,7 @@ def n03_box(ts):
             u = (ts - ta) / (tb - ta); return tuple(a_ + (b_ - a_) * u for a_, b_ in zip(ba, bb))
     return k[-1][1]
 import v4_fixes as FIX
+import v5_scene2_fx as S2
 import v5_scene1_fx as S1FX
 _decal = {}
 def clean_frame(fr, p, ts):
@@ -377,6 +378,7 @@ def clean_frame(fr, p, ts):
             for k in ("a", "b"): fx.soften(fr, n16_box(FIX.track_box_n16(k, ts)), 4)
     if p in KSET:
         fr = FIX.fix_K(fr, ts, p, _decal)
+        if p == K: fr = S2.fix_scene2(fr, ts, p)   # garbled generator words on the walk-around
     if p in (N13, N13H):
         fr = FIX.fix_N13(fr, ts)
         if 3.2 <= ts <= 5.8: fr = soften_gantry(fr, ts)

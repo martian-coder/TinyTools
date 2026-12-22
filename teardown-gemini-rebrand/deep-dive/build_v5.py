@@ -43,6 +43,11 @@ SCENES = {
                side="left"),
         ]),
     ],
+    # ---- 2. WALK-AROUND: the garage car, real speed, ending before its (wrong, 4+4) engine shows under the cover
+    2: [
+        C(K, 8.00, 20.30, tin=("fade", 20), caps=[(9.0, 12.6, "BYTEFLARE RACING  01", "the race car"),
+                                                  (14.0, 19.6, "THE SIDEPOD", "air in for the radiators, out over the floor")]),
+    ],
 }
 
 if __name__ == "__main__":
