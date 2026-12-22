@@ -31,19 +31,59 @@ def up(n, f):
     with torch.inference_mode(): y = n(x.to(memory_format=torch.channels_last))
     return (y[0].permute(1, 2, 0).clamp(0, 1).numpy()[:, :, ::-1] * 255).astype(np.float32)
 
-def no_pointers(f, i):
-    """the simulator's thin cyan / amber pointer lines and dots (not the gold oil spray, upper middle)"""
+REF_I = 9        # the last frames before the arrow is drawn over the right-hand spring
+def _masks(f, i):
+    """(arrow on the right, pointer lines on the left) for one raw crop"""
     b, g, r = [z.astype(np.int16) for z in cv2.split(f)]; H, W = f.shape[:2]; yy, xx = np.mgrid[0:H, 0:W] / np.float32([[[H]], [[W]]])
     thin = lambda z, k: cv2.morphologyEx(np.clip(z + 100, 0, 255).astype(np.uint8), cv2.MORPH_TOPHAT, np.ones((k, k), np.uint8))
-    cyan = thin(np.minimum(b, g) - r, 13) > 10
-    zone = ((xx > .74) & (yy < .40)) | ((xx < .21) & (yy < .25)) | ((xx < .34) & (yy > .82))
-    amber = (thin(np.minimum(r, g) - b, 9) > 7) & zone
-    grow = lambda m, n: cv2.dilate(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)), np.ones((3, 3), np.uint8), iterations=n)
-    cm = grow(cyan, 2); m = cm | grow(amber, 3)
-    out = cv2.inpaint(f, m, 4, cv2.INPAINT_TELEA)
-    # the metal under the cyan arc is neutral grey and its red channel is nearly untouched: keep the coils' shape from it
-    a = cv2.GaussianBlur(cm.astype(np.float32), (0, 0), .8)[..., None] * .38 * ((xx > .60) & (xx < .82) & (yy < .75))[..., None]
-    return np.clip(out * (1 - a) + f[..., 2:3].astype(np.float32) * np.float32([1.06, 1.03, 1.0]) * a, 0, 255).astype(np.uint8)
+    grow = lambda m, k, n: cv2.dilate(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((k, k), np.uint8)), np.ones((3, 3), np.uint8), iterations=n)
+    cyan = thin(np.minimum(b, g) - r, 13) > 9
+    arc = grow(cyan & (xx > .5), 7, 2) if i > REF_I else np.zeros((H, W), np.uint8)
+    top = (thin(np.minimum(r, g) - b, 9) > 7) & (((xx > .74) & (yy < .40)) | ((xx < .21) & (yy < .25)))      # dashed line, top corners
+    left = grow(cyan & (xx < .5), 5, 1) | grow(top, 7, 3)
+    ys, xs = np.nonzero((np.minimum(b, g) - r > 25) & (xx > .15) & (xx < .45) & (yy > .78))
+    if len(xs):      # the amber pointer hangs just below the end of the cyan one, on a guide of the same colour: drawn, not detected
+        x = xs.max() - 1.5; y = np.median(ys[xs > xs.max() - 4]); k = i / 86
+        ax, ay = x + 2 + .8 * k, y + 17.4 + 4.6 * k; sl = -.49 + .09 * k; P = lambda u, v: (int(round(u * 16)), int(round(v * 16)))
+        cv2.line(left, P(ax, ay), P(ax - 90, ay - 90 * sl), 1, 6, cv2.LINE_8, 4); cv2.circle(left, P(ax, ay), 92, 1, -1, cv2.LINE_8, 4)
+        cv2.line(left, P(x, y), P(x - 200, y - 200 * (-.006 + .044 * k)), 1, 5, cv2.LINE_8, 4)
+        cv2.circle(left, P(x, y), 72, 1, -1, cv2.LINE_8, 4)
+    return arc, left
+
+_T = {}
+def _track():
+    """where every raw frame's right-hand side sits in the arrow-free frame (affine, tracked frame to frame off the arrow, then smoothed)"""
+    import glob
+    src, a, b, (x, y, w, h), _, _ = JOBS["N05_valve"]; c = cv2.VideoCapture(glob.glob(src)[0]); c.set(1, a + REF_I)
+    ref = c.read()[1]; _T["ref"] = ref; prev = cv2.cvtColor(ref, cv2.COLOR_BGR2GRAY); M = np.eye(3); out = {REF_I: np.eye(3)}
+    for i in range(REF_I + 1, b - a + 1):
+        f = c.read()[1]; g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+        m = np.zeros(g.shape, np.uint8); z = m[y + 40:y + h, x + int(.6 * w):x + int(.9 * w)]; z[:] = 255
+        arc = cv2.dilate(_masks(f[y:y + h, x:x + w], i)[0], np.ones((9, 9), np.uint8)); m[y:y + h, x:x + w][arc > 0] = 0
+        q = cv2.goodFeaturesToTrack(g, 400, .005, 4, mask=m); p, st, _ = cv2.calcOpticalFlowPyrLK(g, prev, q, None, winSize=(21, 21))
+        A, _ = cv2.estimateAffine2D(q[st > 0], p[st > 0], ransacReprojThreshold=.7); M = M @ np.vstack([A, [0, 0, 1]]); out[i] = M.copy(); prev = g
+    ks = sorted(out); V = np.stack([out[k][:2].ravel() for k in ks]); n = 3
+    Vp = np.pad(V, ((n, n), (0, 0)), "reflect", reflect_type="odd"); V = np.stack([Vp[k:k + 2 * n + 1].mean(0) for k in range(len(V))])
+    _T["M"] = {k: v.reshape(2, 3) for k, v in zip(ks, V)}
+
+def no_pointers(f, i):
+    """the simulator's pointer lines come off; under the moving arrow the real spring is put back from the frame before it appeared"""
+    arc, left = _masks(f, i); out = cv2.inpaint(f, left, 3, cv2.INPAINT_TELEA)
+    if not arc.any(): return out
+    if not _T: _track()
+    x, y, w, h = JOBS["N05_valve"][3]; H, W = f.shape[:2]
+    A = _T["M"][i]; S = np.float64([[1, 0, x], [0, 1, y], [0, 0, 1]]); A = (A @ S).astype(np.float32)      # crop -> reference frame
+    mx, my = [(A[k, 0] * np.arange(W, dtype=np.float32)[None] + A[k, 1] * np.arange(H, dtype=np.float32)[:, None] + A[k, 2]) for k in (0, 1)]
+    warp = lambda u, v: cv2.remap(_T["ref"], u.astype(np.float32), v.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    base = cv2.inpaint(f, arc, 4, cv2.INPAINT_TELEA); G = lambda z: cv2.cvtColor(z, cv2.COLOR_BGR2GRAY)
+    fl = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(G(base), G(warp(mx, my)), None)     # the small rest: the spring closing, parallax
+    k = 1 - cv2.dilate(arc, np.ones((3, 3), np.uint8)).astype(np.float32); bl = lambda z, s: cv2.GaussianBlur(z, (0, 0), s)
+    n = bl(k, 6) + 1e-3; fl = np.dstack([bl(fl[..., c] * k, 6) / n for c in (0, 1)])
+    r = warp(mx + fl[..., 0], my + fl[..., 1]).astype(np.float32)
+    gain = np.dstack([(bl(f[..., c] * k, 7) + .02) / (bl(r[..., c] * k, 7) + .02) for c in range(3)]).clip(.6, 1.6)
+    m = np.clip(bl(cv2.dilate(arc, np.ones((3, 3), np.uint8)).astype(np.float32), .8) * 1.2, 0, 1)[..., None]
+    m = m * np.clip((np.arange(H) / H - .22) / .05, 0, 1)[:, None, None]; out = cv2.inpaint(out, arc, 4, cv2.INPAINT_TELEA)      # the tappet above slides on its own
+    return np.clip(out * (1 - m) + r * gain * m, 0, 255).astype(np.uint8)
 
 if __name__ == "__main__":
     for job in sys.argv[1:]:
@@ -55,7 +95,7 @@ if __name__ == "__main__":
             ok, f = c.read()
             if not ok: break
             f = f[y:y + h, x:x + w]
-            if clean: f = no_pointers(f, i)
+            if clean: f = no_pointers(f, i - a)
             g = f if ww == w else cv2.resize(f, (ww, round(h * ww / w)), interpolation=cv2.INTER_AREA)
             r = cv2.resize(up(net, g), (1920, 1080), interpolation=cv2.INTER_AREA)
             o = cv2.resize(f, (1920, 1080), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)

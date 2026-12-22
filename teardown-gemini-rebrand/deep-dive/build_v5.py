@@ -48,6 +48,8 @@ def grade(fr, p):
     if p == V2:   # the watermark baked into this master keeps its brand red
         h, w = B.wm_img.shape[:2]; x0 = 1920 - w - 48; k = np.clip(B.wm_img[:, :, 3:].astype(np.float32) / 120, 0, 1)
         r = f[40:40 + h, x0:x0 + w]; r[:] = r * (1 - k) + fr[40:40 + h, x0:x0 + w].astype(np.float32) / 255 * k
+    if p == N05V:   # bright springs run behind the watermark here: a soft shadow in that corner keeps it readable
+        f *= 1 - .62 * np.exp(-((np.arange(1920) - 1740) / 230.) ** 2 / 1.4)[None, :, None] * np.exp(-((np.arange(1080) - 65) / 95.) ** 2 / 1.4)[:, None, None]
     _gi[0] += 1; a, b = (_gi[0] * 37) % 64, (_gi[0] * 23) % 64
     return np.clip(f * 255 + _grain[a:a + 1080, b:b + 1920], 0, 255).astype(np.uint8)
 B.GRADE = grade
@@ -74,10 +76,10 @@ SCENES = {
     ],
     # ---- 4. BREATHING: air and fuel down one trumpet, then the valves that let them in
     4: [
-        C(N05A, 0.00, 5.20, tin=("black", 14), chapter=("02", "CHAPTER TWO", "How It Breathes"), chapter_x=1210, chapter_y=120, chapter_t=0.3, chapter_hold=2.4, maths=True, caps_at=(1330, 130), caps=[
+        C(N05A, 0.00, 5.20, tin=("black", 14), chapter=("02", "CHAPTER TWO", "How It Breathes"), chapter_x=1325, chapter_y=120, chapter_t=0.3, chapter_hold=2.4, maths=True, caps_at=(1420, 130), caps=[
             (2.6, 5.1, "AIR", "3.5 L \u00f7 2 \u00d7 217 rev/s\n= 379 litres a second")]),
-        C(N05V, 0.00, 3.62, tin=("fade", 8), maths=True, caps=[
-            (0.3, 3.5, "THE VALVES", "13,000 rpm \u00f7 2 \u00f7 60 = 108 openings a second, on all 48")]),
+        C(N05V, 0.00, 3.62, tin=("fade", 8), maths=True, cap_guard=0.35, caps=[
+            (0.0, 3.62, "THE VALVES", "13,000 rpm \u00f7 2 \u00f7 60 = 108 openings a second, on all 48")]),
     ],
 }
 

@@ -533,7 +533,7 @@ def decorate(fr, it, j, n):
         blend_rgba(fr, hud, ease(t / 0.5) * ease((T - t) / 0.4))
     cx = 360 if tele else 112
     for (c0, c1, ti, su) in o.get("caps", []):
-        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T), caps_cache, cx, **(dict(big=True, at=o.get("caps_at")) if o.get("maths") else {}))
+        fx.draw_caption(fr, ti, su, fx.caption_alpha(ts, c0, c1, t, T, o.get("cap_guard", 1.1)), caps_cache, cx, **(dict(big=True, at=o.get("caps_at")) if o.get("maths") else {}))
     if o.get("hcaps"):
         ti, su = o["hcaps"]
         fx.draw_caption(fr, ti, su, ease((t - 1.2) / 0.8) * ease((T - 1.2 - t) / 0.6), caps_cache, 112)
