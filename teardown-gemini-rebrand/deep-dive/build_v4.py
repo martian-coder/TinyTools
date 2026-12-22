@@ -28,12 +28,19 @@ WM = "/tmp/claude-0/s/199483887476/scratchpad/clips/v2/wm-1080.png"
 ASSETS = os.environ.get("BF_ASSETS")
 if ASSETS: SP, WM = ASSETS, ASSETS + "/wm-1080.png"
 SRC1080 = os.environ.get("BF_SRC1080")
+HERE = os.path.dirname(os.path.abspath(__file__))
+if not ASSETS and not os.path.isdir(SP):   # a plain checkout (the owner's PC): every input comes from the repo
+    SP, WM = HERE + "/assets", HERE + "/assets/wm-1080.png"
+    if not SRC1080 and os.path.isdir(HERE + "/src1080"): SRC1080 = HERE + "/src1080"
 FPS, W, H, SR = 24, 1920, 1080, 48000
 OUT = sys.argv[1]
 PREVIEW = float(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
 
 FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
 MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
+if not os.path.isdir(FD):   # no system fonts (Windows): the copies in the repo
+    _here = os.path.dirname(os.path.abspath(__file__))
+    FD, MONO = _here + "/assets/fonts/inter/", _here + "/assets/fonts/jbm/JetBrainsMono-"
 _fc = {}
 def font(n, s):
     k = (n, s)
@@ -181,7 +188,7 @@ REVEAL_LABELS = [((1125, 505), (1330, 392), "TWELVE INTAKE TRUMPETS", "two rows 
                  ((700, 560), (130, 410), "CARBON MONOCOQUE", "the driver's survival cell")]
 
 # ---------------------------------------------------------------- sources
-D = SP + "/clean/"
+D = SP + "/clean/" if os.path.isdir(SP + "/clean") else HERE + "/src720/"
 K, K9, K11, K18 = D + "N03_s.mp4", D + "N09.mp4", D + "N11.mp4", D + "N18.mp4"   # the race car in the garage (owner's original)
 N13, N16 = D + "N13.mp4", D + "N16_s.mp4"
 N05H, N14H, N13H = SP + "/hd/N05_hd.mp4", SP + "/hd/N14_hd.mp4", SP + "/hd/N13_hd.mp4"
@@ -455,6 +462,14 @@ def decorate(fr, it, j, n):
         if ek not in caps_cache: caps_cache[ek] = fx.Explainer(o["etitle"], o["lines"], o.get("kicker", "HOW IT WORKS"), o.get("side"), o["boxes"][0][1], o.get("pw"))
         caps_cache[ek].render(fr, fx.track_box(o["boxes"], ts), t, T)
         if p == V2: put_wm(fr)
+    for ex in o.get("exs", []):   # explainer over footage that keeps playing at its real speed
+        e0, e1 = ex["t"]
+        if e0 <= ts <= e1:
+            if p == V2: fr[:] = unbake_wm(fr)
+            ek = ("ex", id(it), e0)
+            if ek not in caps_cache: caps_cache[ek] = fx.Explainer(ex["title"], ex["lines"], ex.get("kicker", "HOW IT WORKS"), ex.get("side"), ex["boxes"][0][1], ex.get("pw"))
+            caps_cache[ek].render(fr, fx.track_box(ex["boxes"], ts), ts - e0, e1 - e0)
+            if p == V2: put_wm(fr)
     tele = o.get("tele")
     if tele:
         u = j / max(1, n - 1)
@@ -663,6 +678,11 @@ def build_audio(starts, total_frames):
             # even out clip levels: quiet generator audio is lifted (bounded), loud clips trimmed
             rms = float(np.sqrt(np.mean(x ** 2)) + 1e-6)
             g *= float(np.clip(0.06 / rms, 0.5, 3.2))
+            for ex in o.get("exs", []):   # the shot's sound dips under an explainer, then comes back
+                e0, e1 = ex["t"]; tt = (a - PAD) + np.arange(len(x)) / SR
+                d = np.clip(np.minimum((tt - e0) / 0.7, (e1 - tt) / 0.9), 0, 1)
+                x *= (1 - 0.68 * d * d * (3 - 2 * d))[:, None]
+                place(whoosh(0.9, 0.3), t_out + (e0 - a) - 0.2)
             if p in (N13, N13H) and a < 3.0:   # burnout into the ending: ease in, don't jump
                 fi = int(0.6 * SR); x[:fi] *= np.linspace(0, 1, fi)[:, None] ** 2; g *= 0.75
             place(x, t_out - PAD, g)

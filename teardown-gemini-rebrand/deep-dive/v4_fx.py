@@ -14,6 +14,9 @@ from PIL import Image, ImageDraw, ImageFont
 W, H = 1920, 1080
 FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
 MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
+if not os.path.isdir(FD):   # no system fonts (Windows): the copies in the repo
+    _here = os.path.dirname(os.path.abspath(__file__))
+    FD, MONO = _here + "/assets/fonts/inter/", _here + "/assets/fonts/jbm/JetBrainsMono-"
 RED = (227, 23, 44); WH = (242, 242, 242); GOLD = (217, 164, 65); GREY = (178, 180, 184)
 _fc = {}
 def font(n, s):
@@ -197,9 +200,10 @@ class Explainer:
             cv2.circle(ov, (int(bx), int(by)), 5, (44, 23, 227), -1, cv2.LINE_AA)
             fr[:] = cv2.addWeighted(ov, 0.8 * a_pn, fr, 1 - 0.8 * a_pn, 0)
         # text, line by line
-        tl = t - 1.8
+        t0l = min(1.8, 0.25 * T)   # short explainers (over footage at real speed) bring their lines in sooner
+        tl = t - t0l
         if tl > 0:
-            step = 1.6
+            step = min(1.6, max(0.5, (0.55 * T - t0l) / max(1, len(self.lines) - 1)))
             nshow = min(len(self.lines) - 1, int(tl / step))
             frac = min(1.0, (tl - nshow * step) / 0.6)
             if nshow >= len(self.lines) - 1: frac = 1.0

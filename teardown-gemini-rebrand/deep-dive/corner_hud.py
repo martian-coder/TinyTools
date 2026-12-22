@@ -14,6 +14,9 @@ from PIL import Image, ImageDraw, ImageFont
 W, H = 1920, 1080
 FD = os.environ.get("BF_FD", "/usr/share/fonts/opentype/inter/")
 MONO = os.environ.get("BF_MONO", "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-")
+if not os.path.isdir(FD):   # no system fonts (Windows): the copies in the repo
+    _here = os.path.dirname(os.path.abspath(__file__))
+    FD, MONO = _here + "/assets/fonts/inter/", _here + "/assets/fonts/jbm/JetBrainsMono-"
 RED = (227, 23, 44); WH = (240, 240, 240); GOLD = (217, 164, 65); CY = (79, 216, 255); GREY = (150, 152, 156)
 _fc = {}
 
