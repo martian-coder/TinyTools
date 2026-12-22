@@ -32,9 +32,50 @@ _t = np.arange(0, 720, 1.); _k = TORQUE / (N * torque(_t).mean())
 TOTAL = lambda th: sum(torque(np.asarray(th) - f) for f in FIRE) * _k
 ONE = lambda th, f=0: torque(np.asarray(th) - f) * _k
 
+# ---- the ordinary car it is compared with: a 2.0 litre four, 86 x 86 mm, 150 hp at 6,000 rpm
+ROAD = dict(r=.043, L=.143, rpm=6000, kw=112., litres=2.0, hp=150); ROAD["w"] = ROAD["rpm"] * 2 * np.pi / 60
+ROAD["mean"] = 4 * ROAD["r"] * ROAD["rpm"] / 60; ROAD["g"] = ROAD["r"] * ROAD["w"] ** 2 * (1 + ROAD["r"] / ROAD["L"]) / 9.80665
+P_ROAD = lambda kmh: .5 * RHO * .70 * (kmh / 3.6) ** 3 + .012 * 1400 * 9.81 * kmh / 3.6      # its drag and rolling resistance
+_f = sum(torque(_t - 180 * k) for k in range(4)); FOUR = lambda th: sum(torque(np.asarray(th) - 180 * k) for k in range(4)) * TORQUE / _f.mean()   # same average push
+
+# ---- a flat-out run from rest, 600 kg with driver, no losses: (time, speed m/s, gear, rpm)
+TOP = [110, 150, 193, 240, 290, 340]; GEARS = [RPM / (v / 3.6 / RW * 60 / 2 / np.pi) for v in TOP]
+def run(T=14., dt=1 / 240., m=600.):
+    v, g, hold, out = 0., 0, 0., []
+    for i in range(int(T / dt)):
+        rpm = max(6500, v / RW * 60 / 2 / np.pi * GEARS[g]); x = min(1, rpm / RPM); p = P * (1 - 1.1 * (1 - x) ** 2)
+        grip = 1.7 * (.62 * m * 9.81 + .5 * RHO * 3.0 * .55 * v * v); f = min(grip, p / max(v, 1)) if hold <= 0 else 0
+        v += (f - .5 * RHO * CDA * v * v) / m * dt; hold -= dt; out.append((i * dt, v, g + 1, rpm))
+        if rpm >= RPM * .995 and g < 5: g += 1; hold = .05
+    return np.array(out)
+
+# ---- scene 8: the same 3.5 litres made as four big cylinders, same shape and same piston speed
+K4 = 3 ** (1 / 3); BIG = dict(bore=86 * K4, stroke=50.2 * K4, rpm=RPM / K4, hp=P / 745.7 / K4)
+def shake(cyl, kind, r=.0251, L=.110, m=.300, w=None):
+    """up-and-down inertia force of a whole bank, newtons: cyl = crank angle in degrees. V12 bank: throws 0,240,120,120,240,0"""
+    w = RPM * 2 * np.pi / 60 if w is None else w; lam = r / L; a = np.radians(np.asarray(cyl, float)); th = np.radians([0, 180, 180, 0] if kind == 4 else [0, 240, 120, 120, 240, 0])
+    return sum(m * r * w * w * (np.cos(a + q) + lam * np.cos(2 * (a + q))) for q in th)
+def shake4(cyl): return shake(cyl, 4, .0251 * K4, .110 * K4, .9, BIG["rpm"] * 2 * np.pi / 60)
+# ---- scene 9: grip. 600 kg with driver, tyre friction 1.7, downforce area 3.0 m2, ordinary car 1.0 and none
+MASS, MU, CLA = 600., 1.7, 3.0
+DOWN = lambda kmh: .5 * RHO * CLA * (np.asarray(kmh, float) / 3.6) ** 2
+CORNER = lambda kmh: MU * (MASS * 9.80665 + DOWN(kmh)) / MASS / 9.80665
+CEIL = float(np.sqrt(MASS * 9.80665 / (.5 * RHO * CLA)) * 3.6)
+def brake(v0, race, dt=1 / 240.):
+    """(time, distance, speed km/h) from v0 km/h to rest"""
+    v, x, t, o = v0 / 3.6, 0., 0., []
+    while v > 0: o.append((t, x, v * 3.6)); a = CORNER(v * 3.6) * 9.80665 + .5 * RHO * CDA * v * v / MASS if race else 1.0 * 9.80665; v -= a * dt; x += max(v, 0) * dt; t += dt
+    return np.array(o + [(t, x, 0.)])
+
 if __name__ == "__main__":
     print(f"""displacement {V*1e3:.2f} L ({VC*1e6:.0f} cc each) | w {w:.0f} rad/s | power {P/1e3:.0f} kW = {P/745.7:.0f} hp | mean piston {V_MEAN:.1f} m/s
 gas force {F_GAS/1e3:.1f} kN = {F_GAS/9806.65:.1f} t on {A*1e4:.1f} cm2 | peak acceleration {ACC/9.80665:.0f} g, x {M_PISTON*1e3:.0f} g = {F_IN/1e3:.1f} kN | fires {FIRES:.0f}/s, each cylinder {FIRES/12:.0f}/s
 340 km/h: wheel {W_WHEEL*60/2/np.pi:.0f} rpm, ratio {RATIO:.2f}, wheel torque {T_WHEEL:.0f} N.m, thrust {THRUST:.0f} N, CdA {CDA:.2f} | power needed 100: {P_AT(100)/1e3:.0f}, 200: {P_AT(200)/1e3:.0f}, 300: {P_AT(300)/1e3:.0f} kW
 air {AIR:.3f} kg/s, fuel {FUEL*1e3:.0f} g/s, {P_FUEL/1e6:.2f} MW in, efficiency {EFF*100:.0f}% | water {WATER:.1f} L/s for {Q_COOL/1e3:.0f} kW at 10 K | journal {JOURNAL:.0f} m/s
 modelled torque: min {TOTAL(_t).min():.0f} max {TOTAL(_t).max():.0f} mean {TOTAL(_t).mean():.0f}; one cylinder peak {ONE(_t).max():.0f}; peak pressure {pressure(_t-360).max()/1e5:.0f} bar; firing {FIRE}""")
+    R = run(); at = lambda k: R[np.argmax(R[:, 1] * 3.6 >= k), 0]
+    print(f"road car: mean piston {ROAD['mean']:.1f} m/s, {ROAD['g']:.0f} g, {ROAD['hp']/ROAD['litres']:.0f} hp/L (V12 {P/745.7/(V*1e3):.0f}); runs out at {[k for k in range(300) if P_ROAD(k) < 112e3 * .9][-1]} km/h; fuel {112e3/.33/LHV*1e3:.0f} g/s; four-cylinder torque min {FOUR(_t).min():.0f} max {FOUR(_t).max():.0f}")
+    print(f"run: 100 in {at(100):.1f} s, 200 in {at(200):.1f} s, 300 in {at(300):.1f} s, after 12 s {R[int(12*240),1]*3.6:.0f} km/h; gear ratios {np.round(GEARS,2)}")
+    a = np.arange(0, 720.); b1, b2 = brake(200, True), brake(200, False)
+    print(f"four big cylinders: {BIG['bore']:.0f} x {BIG['stroke']:.0f} mm, {BIG['rpm']:.0f} rpm, {BIG['hp']:.0f} hp; piston area {12*A*1e4:.0f} v {4*A*K4**2*1e4:.0f} cm2; shake {np.abs(shake4(a)).max()/9806.65:.2f} t v {np.abs(shake(a, 12)).max():.3f} N; petrol {45/.745*60/1000:.1f} L/min")
+    print(f"grip: downforce = weight at {CEIL:.0f} km/h, at 340 {DOWN(340)/9.80665:.0f} kg; cornering 100/200/300: {np.round(CORNER([100,200,300]),1)} g; 200-0: {b1[-1,1]:.0f} m {b1[-1,0]:.1f} s v {b2[-1,1]:.0f} m {b2[-1,0]:.1f} s; 340-0 {brake(340,True)[-1,1]:.0f} m; first g at 340 {CORNER(340)+.5*RHO*CDA*(340/3.6)**2/MASS/9.80665:.1f}")

@@ -7,7 +7,7 @@ The owner's notes on v4c: the slow motion felt wrong. Here nothing is slowed: cl
 explainer sits over the footage while it keeps moving (the shot's own sound dips under it, then comes back).
 Rendering machinery (decode, clean-up, captions, explainers, watermark, sound) is build_v4.py's.
 """
-import sys, os
+import sys, os, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cv2, numpy as np
 import build_v4 as B
@@ -29,10 +29,19 @@ B.HD_SRC.update([N00F, N05A, N05V])
 B.VIDEO_OF[V2] = (B.HERE + "/src1080/V2_tear.mp4", 9.66); B.HD_SRC.add(B.VIDEO_OF[V2][0])
 B.AUDIO_OF.update({N00F: B.HERE + "/src1080/N00_fire.m4a", N05A: B.HERE + "/src1080/N05.m4a", N05V: (B.HERE + "/src1080/N05.m4a", 142 / 24)})
 
+_up = lambda n: B.HERE + f"/src1080/{n}.mp4"
+FIRE, JRN, CRK, DIF, TRK, COOL, SND = map(_up, ("N14_fire", "N14_journal", "N00_crank", "N00_diff", "TRK", "COOL", "SOUND"))   # the owner's clips (upscale_cpu.py)
+for _p, _s, _o in ((FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
+    B.HD_SRC.add(_p); _g = glob.glob(os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0") + f"/{_s}*"); B.AUDIO_OF[_p] = ((_g or [_p])[0], _o / 24)
+def CG(n, d, **kw):
+    """one of our own maths shots (cg_shots.py), with its own sound"""
+    p = _up("CG_" + n); B.HD_SRC.add(p); B.AUDIO_OF[p] = p[:-3] + "wav"; kw.setdefault("tin", ("fade", 14)); return C(p, 0., d - .05, **kw)
+
 _grain = np.random.default_rng(5).normal(0, 1.5, (1080 + 64, 1920 + 64, 1)).astype(np.float32); _gi = [0]
 def grade(fr, p):
     """depth: local contrast, a gentle S curve with deeper blacks, richer reds and warm metal against cooler shadows.
     Fine moving grain at the end, so dark walls and floors keep smooth gradients instead of banding."""
+    if "/CG_" in p: return fr   # our own shots are lit and graded where they are made
     f = fr.astype(np.float32) / 255
     y = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY); s = cv2.resize(y, (480, 270), interpolation=cv2.INTER_AREA)
     big = cv2.resize(cv2.GaussianBlur(s, (0, 0), 14), (1920, 1080), interpolation=cv2.INTER_LINEAR)
@@ -80,6 +89,34 @@ SCENES = {
             (2.6, 5.1, "AIR", "3.5 L \u00f7 2 \u00d7 217 rev/s\n= 379 litres a second")]),
         C(N05V, 0.00, 3.62, tin=("fade", 8), maths=True, cap_guard=0.35, caps=[
             (0.0, 3.62, "THE VALVES", "13,000 rpm \u00f7 2 \u00f7 60 = 108 openings a second, on all 48")]),
+    ],
+    # ---- 5. FIRE BECOMES FORCE: the owner's piston clip, then how hard it is pushed, what the piston lives through,
+    # an ordinary car beside it, all twelve together, and the oil that carries the load
+    5: [
+        C(FIRE, 0.00, 5.02, tin=("black", 12), chapter=("03", "CHAPTER THREE", "Fire"), chapter_x=74, chapter_y=84, chapter_t=0.3, chapter_hold=2.2, maths=True, cap_guard=0.35, caps=[
+            (0.5, 2.5, "ONE CYLINDER", "it fires 108 times every second"), (2.9, 5.0, "OIL JET", "sprayed at the underside of the piston to carry its heat away")]),
+        CG("press", 14), CG("accel", 12), CG("duo", 13), CG("v12", 14),
+        C(JRN, 0.00, 4.22, tin=("fade", 12), maths=True, cap_guard=0.35, caps=[(0.4, 4.1, "RIDING ON OIL", "26 mm \u00d7 1,361 rad/s = 35 m/s\non a film of oil thinner than a hair")]),
+    ],
+    # ---- 6. FORCE BECOMES SPEED: crank, gearbox, driveshafts, the run from rest, and the wall of air that ends it
+    6: [
+        C(CRK, 0.00, 13.20, tin=("black", 12), chapter=("04", "CHAPTER FOUR", "Speed"), chapter_y=84, chapter_t=0.4, chapter_hold=2.6, maths=True, cap_guard=0.35, caps=[
+            (1.6, 5.2, "THE CRANKSHAFT", "up and down goes in, round and round comes out"), (5.6, 9.2, "TORQUE \u00d7 SPIN = POWER", "450 N\u00b7m \u00d7 1,361 rad/s = 612 kW = 820 hp"),
+            (9.8, 13.0, "THE GEARBOX", "six pairs of gears between the engine and the wheels")]),
+        CG("gear", 14),
+        C(DIF, 0.00, 4.80, tin=("fade", 14), maths=True, cap_guard=0.35, caps=[(0.4, 4.6, "TWO DRIVESHAFTS", "the differential lets the outer wheel turn faster in a corner")]),
+        CG("runup", 12.8),
+        C(TRK, 0.00, 4.45, tin=("fade", 8)),
+        CG("drag", 13),
+    ],
+    # ---- 7. HEAT AND SOUND: where the rest of the petrol goes, and why a V12 howls
+    7: [
+        C(COOL, 0.00, 8.40, tin=("black", 12), chapter=("05", "CHAPTER FIVE", "Heat and Sound"), chapter_x=74, chapter_y=70, chapter_t=0.3, chapter_hold=2.0, maths=True, cap_guard=0.35, caps=[
+            (1.6, 4.0, "COLD WATER IN", "250 kW \u00f7 (4 kJ/kg\u00b7K \u00d7 10 K) = 6 litres every second"), (4.4, 8.2, "HOT WATER OUT", "as much heat as a hundred kitchen kettles, carried to the air")]),
+        CG("sankey", 13),
+        C(SND, 0.90, 9.50, tin=("fade", 14), maths=True, cap_guard=0.35, caps=[
+            (1.6, 4.6, "SOUND IS PRESSURE", "every power stroke ends in a pulse down the pipe"), (5.4, 9.3, "TWO EXHAUSTS", "six cylinders each: 650 pulses a second per side")]),
+        CG("wave", 14), CG("tone", 12),
     ],
 }
 

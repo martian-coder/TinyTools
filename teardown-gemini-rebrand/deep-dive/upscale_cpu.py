@@ -3,15 +3,29 @@ Real-ESRGAN realesr-general-x4v3 (denoise 0.5), the model the opening scene was 
 (github.com/xinntao/Real-ESRGAN, release v0.2.5.0). 4x up, area-averaged to 1080p, a quarter of the plain upscale mixed
 back so metal keeps its texture. Clips are cropped before upscaling, past the simulator's menus and the generator mark."""
 import sys, os, glob, subprocess, time
-import cv2, numpy as np, torch
+import cv2, numpy as np, torch, clean_journal
 from torch import nn
 HERE = os.path.dirname(os.path.abspath(__file__)); UP = os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0")
 #       source, first frame, last frame, crop x0 y0 w h (source px), working width, pointer lines painted out
 JOBS = {"N05_air": (UP + "/781db0e3*", 0, 125, (222, 128, 838, 471), 838, False),
         "N05_valve": (UP + "/781db0e3*", 142, 229, (490, 240, 476, 268), 476, True),
         "V2_tear": (HERE + "/../renders/byteflare-v12-teardown-master-v2.mp4", 0, 232, (0, 0, 1920, 1080), 1280, False),
-        "N00_fire": (UP + "/511b75a7*", 0, 260, (170, 186, 952, 534), 952, False)}
+        "N00_fire": (UP + "/511b75a7*", 0, 260, (170, 186, 952, 534), 952, False),
+        "N14_fire": (UP + "/7de78dac*", 0, 121, (241, 96, 819, 461), 819, False),
+        "N14_journal": (UP + "/7de78dac*", 138, 239, (241, 96, 819, 461), 819, "journal"),
+        "N00_crank": (UP + "/511b75a7*", 264, 582, (0, 0, 1124, 632), 1124, False),
+        "N00_diff": (UP + "/511b75a7*", 612, 728, (0, 0, 1280, 720), 1280, "star"),
+        "TRK": (UP + "/2fe9e65f*", 132, 239, (0, 0, 1280, 720), 1280, "star"),
+        "COOL": (UP + "/142d8910*", 756, 958, (0, 0, 1280, 720), 1280, "star"),
+        "SOUND": (UP + "/511b75a7*", 752, 980, (0, 0, 1280, 720), 1280, "star")}
+_m = np.zeros((720, 1280), np.uint8); cv2.circle(_m, (1160, 600), 36, 255, -1)
+_a = cv2.GaussianBlur(_m.astype(np.float32) / 255, (0, 0), 4)[..., None]; _k = 1 - cv2.dilate(_m, np.ones((9, 9))) / 255.
+def unstar(f):
+    """the generator's star: real floor from just beside it, matched to the light around the hole"""
+    F = f.astype(np.float32); don = np.roll(F, 84, 1); bl = lambda z: cv2.GaussianBlur(z, (0, 0), 26); n = bl(_k) + 1e-3
+    low = np.dstack([bl(F[..., c] * _k) / n for c in range(3)]); return np.clip(F * (1 - _a) + (low + don - bl(don)) * _a, 0, 255).astype(np.uint8)
 
+DT = torch.bfloat16 if torch.cpu._is_amx_tile_supported() else torch.float32   # same picture to within a grey level, over twice as fast
 class Net(nn.Module):
     def __init__(s, nf=64, nc=32):
         super().__init__(); b = [nn.Conv2d(3, nf, 3, 1, 1), nn.PReLU(nf)]
@@ -24,12 +38,12 @@ class Net(nn.Module):
 
 def load(dn=0.5):
     d = os.environ["SR_WEIGHTS"]; w = [torch.load(f"{d}/realesr-general-{n}x4v3.pth", map_location="cpu", weights_only=True)["params"] for n in ("", "wdn-")]
-    n = Net(); n.load_state_dict({k: w[0][k] * dn + w[1][k] * (1 - dn) for k in w[0]}); return n.eval().to(memory_format=torch.channels_last)
+    n = Net(); n.load_state_dict({k: w[0][k] * dn + w[1][k] * (1 - dn) for k in w[0]}); return n.eval().to(DT).to(memory_format=torch.channels_last)
 
 def up(n, f):
-    x = torch.from_numpy(f[:, :, ::-1].copy()).float().permute(2, 0, 1)[None] / 255
+    x = torch.from_numpy(f[:, :, ::-1].copy()).float().permute(2, 0, 1)[None].div(255).to(DT)
     with torch.inference_mode(): y = n(x.to(memory_format=torch.channels_last))
-    return (y[0].permute(1, 2, 0).clamp(0, 1).numpy()[:, :, ::-1] * 255).astype(np.float32)
+    return (y[0].float().permute(1, 2, 0).clamp(0, 1).numpy()[:, :, ::-1] * 255).astype(np.float32)
 
 REF_I = 9        # the last frames before the arrow is drawn over the right-hand spring
 def _masks(f, i):
@@ -94,8 +108,10 @@ if __name__ == "__main__":
         for i in range(a, b + 1):
             ok, f = c.read()
             if not ok: break
+            if clean == "star": f = unstar(f)
             f = f[y:y + h, x:x + w]
-            if clean: f = no_pointers(f, i - a)
+            if clean == "journal": f = clean_journal.clean(f, i - a)
+            if clean is True: f = no_pointers(f, i - a)
             g = f if ww == w else cv2.resize(f, (ww, round(h * ww / w)), interpolation=cv2.INTER_AREA)
             r = cv2.resize(up(net, g), (1920, 1080), interpolation=cv2.INTER_AREA)
             o = cv2.resize(f, (1920, 1080), interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
