@@ -533,7 +533,7 @@ def decorate(fr, it, j, n):
     if o.get("chapter"):
         ck = ("chap",) + tuple(o["chapter"])
         if ck not in caps_cache: caps_cache[ck] = fx.chapter_layer(*o["chapter"], y=o.get("chapter_y", 300))
-        fx.draw_chapter(fr, caps_cache[ck], t, o.get("chapter_t", 1.2))
+        fx.draw_chapter(fr, caps_cache[ck], t, o.get("chapter_t", 1.2), o.get("chapter_hold", 4.2))
     if o.get("title"):
         t0, t1 = o["title"]
         if "title" not in caps_cache:
@@ -555,7 +555,7 @@ def decorate(fr, it, j, n):
         if t > T - 0.9: fr[:] = (fr * max(0.0, (T - t) / 0.9)).astype(np.uint8)
     wm = o.get("wm", k != "card" and not o.get("endcard"))   # the watermark is on every shot except cards and the end card
     if wm and p != V2:
-        a_ = ease((t - (o["title"][1] + 0.3)) / 0.8) if wm == "late" else 1.0
+        a_ = ease((t - o.get("wm_at", o["title"][1] + 0.3)) / 0.8) if wm == "late" else 1.0
         put_wm(fr, a_)
     return fr
 
@@ -739,6 +739,10 @@ def build_audio(starts, total_frames):
             if p in (N13, N13H) and a < 3.0:   # burnout into the ending: ease in, don't jump
                 fi = int(0.6 * SR); x[:fi] *= np.linspace(0, 1, fi)[:, None] ** 2; g *= 0.75
             place(x, t_out - PAD, g)
+            if o.get("carry"):   # the sound of the shot before runs on under this one's quiet start
+                cp, ct, cd = o["carry"]; y = read_audio(*aud(cp, ct), cd); y *= (np.linspace(1, 0, len(y)) ** 1.5)[:, None]
+                y[:int(.25 * SR)] *= np.linspace(0, 1, int(.25 * SR))[:, None]
+                place(y, t_out, float(np.clip(0.06 / (np.sqrt(np.mean(y ** 2)) + 1e-6), 0.3, 2.0)))
             if p in LAB_HD: place(whoosh(0.9, 0.45), t_out - 0.35)
             if o.get("title"): place(drone(12.0, 49), t_out + 0.6, 0.9); place(sub_hit(2.4, 41), t_out + 1.6, 0.5)
             if o.get("chapter"): place(drone(7.0, 46), t_out + 0.4, 0.7)

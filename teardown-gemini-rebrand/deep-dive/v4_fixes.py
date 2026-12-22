@@ -84,15 +84,15 @@ def erase_stickers_on_metal(fr, zone, amin=25, amax=4000):
     return fr
 
 def fix_K(fr, ts, p, state):
-    if 2.2 <= ts <= 25.4:   # near front tyre: sidewall lettering and the rim word, on the hub tracked frame by frame
+    walk = p.endswith("N03_s.mp4") and 2.24 <= ts <= 16.6   # v5 scene 1: v5_scene2_fx does every mark
+    if 2.2 <= ts <= 25.4 and not walk:   # near front tyre: sidewall lettering and the rim word, on the hub tracked frame by frame
         e = list(fx.track_box(K_TYRE, ts))
         if K_HUB[0][0] <= ts <= K_HUB[-1][0]: e[0], e[1] = track_pt(K_HUB, ts)
         fx.kill_tyre_letters(fr, e)
-    if 2.2 <= ts <= 16.0:   # far rear tyre on the right of the frame
+    if 2.2 <= ts <= 16.0 and not walk:   # far rear tyre on the right of the frame
         fx.clean_dark_glyphs(fr, [int(v) for v in fx.track_box(K_REAR_TYRE, ts)])
-    if 13.0 <= ts <= 21.5:   # the far front tyre in the sidepod close-ups (ring not tracked)
+    if 13.0 <= ts <= 21.5 and not walk:   # the far front tyre in the sidepod close-ups (ring not tracked)
         fx.clean_dark_glyphs(fr, [40, 240, 600, 820])
-    walk = p.endswith("N03_s.mp4") and 2.24 <= ts <= 16.6   # v5 scene 1: v5_scene2_fx does the badge here
     if 7.8 <= ts < 13.4 and not walk:   # badge small and half behind the tyre: recolour, then the horse and lettering out too
         b = _pad(fx.track_box(K_SHIELD_SIDEPOD, ts), 16)
         cb = fx.track_box(K_SHIELD_SIDEPOD, ts); cb = [cb[0] - 0.45 * (cb[2] - cb[0]), cb[1] - 14, cb[2] + 10, cb[3] + 10]   # lettering runs left

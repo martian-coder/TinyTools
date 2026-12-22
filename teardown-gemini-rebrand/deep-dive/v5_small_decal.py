@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import v5_scene2_fx as S2
 
 N, SEED, BOX = 232, 130, [1167, 302, 1311, 334]      # frames 0-231; the decal as measured at frame 130
-CW, CH, M = 240, 54, 60; SZ = (CW + 2 * M, CH + 2 * M)
+CW, CH, M = 240, 54, 96; SZ = (CW + 2 * M, CH + 2 * M)
 _y, _x = np.mgrid[0:SZ[1], 0:SZ[0]].astype(np.float32); U, V = (_x - M) / CW, (_y - M) / CH
 _d = {}
 
@@ -20,20 +20,24 @@ def _prepare(src):
             q = S2._step(g[i - d], g[i], Q[i - d]); Q[i] = Q[i - d] if q is None else q
     C = [cv2.warpAffine(f, _mat(q), SZ, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) for f, q in zip(S2._frames(src, 0, N - 1), Q)]
     E = S2._E
-    def marks(c):
-        t = cv2.morphologyEx(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY), cv2.MORPH_TOPHAT, E(31)) > 16
-        r = c[:, :, 2].astype(np.int16) - c[:, :, :2].max(2) > 45
-        m = (t & (V > -.12) & (V < 1.9) & (U > -.04) & (U < 1.12)) | (r & (V > .6) & (V < 1.2) & (U > -.04) & (U < 1.06))
-        return cv2.dilate(m.astype(np.uint8), E(9))
-    G = np.array([marks(c) for c in C]); G = np.array([G[max(0, i - 5):i + 6].max(0) for i in range(n)])
+    # one soft-edged patch over the decal and its red bar; it grows down over the sticker strip and its loose dots before
+    # those show (frame ~170). Earlier the exhaust and the laser lines are there, so it stays short.
+    def patch(i):
+        g = float(np.clip((i - 145) / 20, 0, 1))
+        return ((U > -.05) & (U < 1.07 + .13 * g) & (V > -.14) & (V < 1.42 + .55 * g)).astype(np.uint8)
+    G = np.array([patch(i) for i in range(n)])
+    # Filled like a stretched skin from the paint on all four sides, so no side shows an edge. (A blur of the
+    # surroundings pulled the lit upper edge down into a pale smudge.)
     def fill(cm):
-        c, m = cm; w = 1 - cv2.dilate(m, E(3)).astype(np.float32) + 1e-6
-        w *= np.clip((60 - (c[:, :, 2].astype(np.float32) - c[:, :, :2].max(2))) / 30, 1e-3, 1)   # not the red paint
-        h = np.dstack([c.astype(np.float32) * w[:, :, None], w]); a = 0
-        for sd, k in ((3, 1.0), (8, .05), (22, .002)): a = a + k * cv2.GaussianBlur(h, (0, 0), sd)
-        return a[:, :, :3] / a[:, :, 3:]
+        c, m = cm; c = cv2.medianBlur(c, 5).astype(np.float32); m = cv2.dilate(m, E(5)); a = c.copy(); a[m > 0] = c[m == 0].mean(0)
+        for s in (12, 6, 3, 1):
+            sz = (SZ[0] // s, SZ[1] // s); b = cv2.resize(c, sz, interpolation=cv2.INTER_AREA); q = cv2.resize(m.astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0
+            x = cv2.resize(a, sz, interpolation=cv2.INTER_LINEAR)
+            for _ in range(120 if s > 1 else 40): x[~q] = b[~q]; x = cv2.blur(x, (3, 3))
+            x[~q] = b[~q]; a = cv2.resize(x, SZ, interpolation=cv2.INTER_LINEAR)
+        return a
     with ThreadPoolExecutor(4) as ex: F = list(ex.map(fill, zip(C, G)))
-    A = np.array([cv2.GaussianBlur(cv2.dilate(m, E(5)).astype(np.float32), (0, 0), 1.6) for m in G])
+    A = np.array([cv2.GaussianBlur(cv2.dilate(m, E(5)).astype(np.float32), (0, 0), 3.0) for m in G])
     _d.update(Q=Q, F=S2._tsmooth(np.array(F, np.float32), 2.0), A=np.clip(S2._tsmooth(A, 2.0) * 1.15, 0, 1))
 
 def erase(fr, ts, src):
