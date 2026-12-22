@@ -562,6 +562,7 @@ def main():
     for fr in prev_tail:
         enc.stdin.write(fr.tobytes()); written += 1
     enc.stdin.close(); enc.wait()
+    if RES: print("part done, frames", written, flush=True); return   # last part: the sound is made by --audio-only
     json.dump(dict(total_s=T / FPS, items=edl_log), open(OUT + ".edl.json", "w"), indent=1)
     build_audio(starts, T if not PREVIEW else total)
     a = OUT + ".mix.wav"
