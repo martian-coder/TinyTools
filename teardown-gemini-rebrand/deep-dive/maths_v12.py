@@ -79,6 +79,44 @@ def sprint(m, a=200, b=300):
 # ---- scene 12: materials (MPa, g/cm3); aluminium spreads heat at 6e-5 m2/s, a burn lasts 60 degrees of crank
 STEEL, TITAN = (1517., 7.85), (1250., 4.43); DIFF = 6e-5; BURN = 60 / 360 / (RPM / 60); SKIN = np.sqrt(DIFF * BURN); TURNS_RACE = RPM * 90; PIPE = 15e-6 * .6 * 850
 
+# ---- scene 13: brakes. 340 to 80 km/h with the tyres' own limit, held to 5.5 g at most (what a driver and four small contact patches manage)
+CAP = 5.5
+def stop(v0=340., v1=80., dt=1 / 480.):
+    """(time, distance, km/h, g) from v0 to v1"""
+    v, x, t, o = v0 / 3.6, 0., 0., []
+    while v > v1 / 3.6: g = min(CAP, float(CORNER(v * 3.6)) + .5 * RHO * CDA * v * v / MASS / 9.80665); o.append((t, x, v * 3.6, g)); v -= g * 9.80665 * dt; x += v * dt; t += dt
+    return np.array(o + [(t, x, v1, g)])
+STOP = stop(); E_STOP = .5 * MASS * ((340 / 3.6) ** 2 - (80 / 3.6) ** 2); P_STOP = E_STOP / STOP[-1, 0]
+E_DRAG = float(np.trapezoid(.5 * RHO * CDA * (STOP[:, 2] / 3.6) ** 2, STOP[:, 1])); DISC = dict(m=1.3, c=1700., d=.278, t=.028)     # one carbon disc; carbon-carbon near 1.7 kJ/kg.K when hot
+E_DISC = (E_STOP - E_DRAG) * .60 / 2; DT = E_DISC / DISC["m"] / DISC["c"]; KETTLE = E_STOP / (4186 * 80); STEEL_DISC = DISC["m"] * 7.85 / 1.8
+# ---- scene 14: a gear change. Fifth to sixth at 290 km/h, 50 ms against one second in an ordinary car
+SHIFT, SHIFT_ROAD = .05, 1.0; DROP = RPM * TOP[4] / TOP[5]; DOG_R = .035; F_DOG = TORQUE / DOG_R
+# ---- scene 15: the driver. Head and helmet 6.5 kg, blink 0.2 s, 170 beats a minute for 90 minutes
+HEAD, BLINK, BPM = 6.5, .2, 170.; NECK = HEAD * float(CORNER(300)); BLIND = VMAX * BLINK; BEATS = BPM * 90; PER_BEAT = RPM / BPM
+# ---- scene 17: one flying lap of our own circuit: corners joined by straights, every speed from the same car (power, drag, downforce, grip)
+CORNERS = [(980, 0, 48), (930, -330, 62), (1330, -520, 120), (1290, -900, 55), (830, -800, 150), (560, -1010, 85), (170, -760, 34), (420, -480, 110), (60, -330, 90), (-420, -520, 70), (-560, -150, 60), (-330, 0, 130)]
+def circuit(ds=2.):
+    P = np.array([c[:2] for c in CORNERS], float); R = [c[2] for c in CORNERS]; n = len(P); pts = []
+    for i in range(n):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % n]; u = (a - b) / np.linalg.norm(a - b); w_ = (c - b) / np.linalg.norm(c - b); th = np.arccos(np.clip(u @ w_, -1, 1)); L = R[i] / np.tan(th / 2); m = (u + w_) / np.linalg.norm(u + w_); o = b + m * R[i] / np.sin(th / 2)
+        p0, p1 = b + u * L, b + w_ * L; a0 = np.arctan2(*(p0 - o)[::-1]); d = (np.arctan2(*(p1 - o)[::-1]) - a0 + np.pi) % (2 * np.pi) - np.pi; k = max(4, int(abs(d) * R[i])); pts += [o + R[i] * np.array([np.cos(a0 + d * q), np.sin(a0 + d * q)]) for q in np.linspace(0, 1, k)]
+    pts = np.array(pts + [pts[0]]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; N_ = int(s[-1] / ds); q = np.linspace(0, s[-1], N_, endpoint=False); xy = np.c_[np.interp(q, s, pts[:, 0]), np.interp(q, s, pts[:, 1])]
+    f = np.fft.fftfreq(N_, ds); xy = np.fft.ifft(np.fft.fft(xy, axis=0) * np.exp(-2 * (np.pi * f * 11.) ** 2)[:, None], axis=0).real      # corner entries eased, as real ones are
+    xy = np.roll(xy, -int(np.argmin(np.abs(xy[:, 0] - 120) + 1e3 * (np.abs(xy[:, 1]) > 30))), axis=0); d = np.linalg.norm(np.roll(xy, -1, 0) - xy, axis=1); t = np.unwrap(np.arctan2(*(np.roll(xy, -1, 0) - xy).T[::-1])); k = np.gradient(t) / d.mean(); k[0], k[-1] = k[1], k[-2]
+    return xy, d.mean(), k
+def lap():
+    """per 2 m: distance, time, km/h, gear, rpm, g along, g across, throttle"""
+    xy, ds, k = circuit(); n = len(xy); g0 = 9.80665; vm = np.full(n, VMAX)
+    a = np.abs(k); q = a - MU * .5 * RHO * CLA / MASS; vm = np.where(q > 1e-6, np.minimum(VMAX, np.sqrt(MU * g0 / np.maximum(q, 1e-6))), VMAX); vm = np.minimum(vm, np.sqrt(5.3 * g0 / np.maximum(a, 1e-6)))
+    grip = lambda v, i: np.sqrt(max(0, 1 - (v * v * a[i] / (CORNER(v * 3.6) * g0)) ** 2)) * CORNER(v * 3.6) * g0; v = vm.copy()
+    def gear(v):
+        r = v / RW * 60 / 2 / np.pi * np.array(GEARS); j = int(np.argmax(r <= RPM * 1.0005)); return j, r[j]
+    for _ in range(3):
+        for i in range(2 * n): i0, i1 = i % n, (i + 1) % n; u = v[i0]; rpm = max(6500, gear(u)[1]); p = P * (1 - 1.1 * (1 - min(1, rpm / RPM)) ** 2); f = min(grip(u, i0) * .62, p / max(u, 1) / MASS) - .5 * RHO * CDA * u * u / MASS; v[i1] = min(v[i1], np.sqrt(max(1, u * u + 2 * f * ds)))
+        for i in range(2 * n, 0, -1): i0, i1 = i % n, (i - 1) % n; u = v[i0]; v[i1] = min(v[i1], np.sqrt(u * u + 2 * ds * min(CAP * g0, grip(u, i0) + .5 * RHO * CDA * u * u / MASS)))
+    tm = np.r_[0, np.cumsum(ds / ((v + np.roll(v, -1)) / 2))]; gx = (np.roll(v, -1) ** 2 - v ** 2) / 2 / ds / g0; G = np.array([gear(x) for x in v])
+    return dict(xy=xy, ds=ds, k=k, s=np.arange(n) * ds, t=tm[:-1], T=tm[-1], v=v * 3.6, gear=G[:, 0].astype(int) + 1, rpm=G[:, 1], gx=gx, gy=v * v * k / g0, L=n * ds)
+
 if __name__ == "__main__":
     print(f"""displacement {V*1e3:.2f} L ({VC*1e6:.0f} cc each) | w {w:.0f} rad/s | power {P/1e3:.0f} kW = {P/745.7:.0f} hp | mean piston {V_MEAN:.1f} m/s
 gas force {F_GAS/1e3:.1f} kN = {F_GAS/9806.65:.1f} t on {A*1e4:.1f} cm2 | peak acceleration {ACC/9.80665:.0f} g, x {M_PISTON*1e3:.0f} g = {F_IN/1e3:.1f} kN | fires {FIRES:.0f}/s, each cylinder {FIRES/12:.0f}/s
@@ -94,3 +132,7 @@ modelled torque: min {TOTAL(_t).min():.0f} max {TOTAL(_t).max():.0f} mean {TOTAL
     f, e = sprint(MASS + LOAD), sprint(MASS)
     print(f"tyres: {PATCH*REAL:.1f} cm2 really touching, tread {TREAD_G:.0f} g at {TURNS:.0f} turns/s | fuel: {LOAD:.0f} kg, {PER_KM:.2f} L/km, {AIR_RACE:.0f} kg of air; 200-300: {e[-1,0]:.2f} s empty, {f[-1,0]:.2f} s full")
     print(f"materials: titanium {TITAN[0]/TITAN[1]:.0f} v steel {STEEL[0]/STEEL[1]:.0f}, burn {BURN*1e3:.2f} ms, skin {SKIN*1e3:.2f} mm, {TURNS_RACE/1e6:.2f} million turns, pipe +{PIPE*1e3:.1f} mm")
+    print(f"brakes: 340-80 in {STOP[-1,0]:.2f} s, {STOP[-1,1]:.0f} m, {E_STOP/1e6:.2f} MJ, {P_STOP/1e6:.2f} MW = {P_STOP/P:.1f} engines, {KETTLE:.1f} litres boiled from 20 C; drag took {E_DRAG/1e6:.2f} MJ; one front disc {E_DISC/1e6:.2f} MJ, +{DT:.0f} C; same disc in steel {STEEL_DISC:.1f} kg")
+    print(f"shift: 13,000 to {DROP:.0f} rpm; {290/3.6*SHIFT:.1f} m v {290/3.6*SHIFT_ROAD:.0f} m without drive; dogs {F_DOG/1e3:.1f} kN | driver: neck {NECK:.0f} kg, blink {BLIND:.1f} m, {BEATS:.0f} beats, {PER_BEAT:.0f} turns a beat")
+    Z = lap(); st = [i for i in range(len(Z['v'])) if Z['v'][i] <= Z['v'][i-1] and Z['v'][i] < Z['v'][(i+1) % len(Z['v'])]]; print(f"lap: {Z['L']:.0f} m in {Z['T']:.1f} s, average {Z['L']/Z['T']*3.6:.0f} km/h, top {Z['v'].max():.0f}, slowest {Z['v'].min():.0f}; corner speeds {[round(Z['v'][i]) for i in st]}; g along {Z['gx'].min():.1f} to {Z['gx'].max():.1f}, across {np.abs(Z['gy']).max():.1f}; full throttle {np.mean(Z['gx']>.02)*100:.0f}%; {np.count_nonzero(np.diff(Z['gear']))} gear changes; fuel {Z['L']/1e3*PER_KM:.1f} L")
+    print("tightest", 1/np.abs(Z['k']).max())

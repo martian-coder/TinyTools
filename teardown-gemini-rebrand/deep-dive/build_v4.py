@@ -558,7 +558,7 @@ def decorate(fr, it, j, n):
         blend_rgba(fr, label_layer(o["labels"], (t - 0.6) / 0.7, s), ease((T - 0.2 - t) / 0.6))
     if o.get("endcard"):
         if "end" not in caps_cache: caps_cache["end"] = end_card()
-        blend_rgba(fr, caps_cache["end"], ease((t - 0.2) / 0.8))
+        blend_rgba(fr, caps_cache["end"], ease((t - o.get("endcard_at", 0.2)) / 0.8))
         if t > T - 0.9: fr[:] = (fr * max(0.0, (T - t) / 0.9)).astype(np.uint8)
     wm = o.get("wm", k != "card" and not o.get("endcard"))   # the watermark is on every shot except cards and the end card
     if wm and p != V2:
