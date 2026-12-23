@@ -169,7 +169,7 @@ SCENES = {
     ],
     # ---- 17. ONE LAP: every chapter at once, in real time
     17: [
-        CG("lapd", 85.5, tin=("black", 12), chapter=("15", "CHAPTER FIFTEEN", "One Lap"), chapter_x=94, chapter_y=150, chapter_t=0.0, chapter_hold=2.8),
+        CG("lapd", 85.5, tin=("black", 12), chapter=("15", "CHAPTER FIFTEEN", "One Lap"), chapter_x=94, chapter_y=150, chapter_t=1.9, chapter_hold=2.4),
     ],
     # ---- 18. THE SUM: one second, the whole machine, and out
     18: [
