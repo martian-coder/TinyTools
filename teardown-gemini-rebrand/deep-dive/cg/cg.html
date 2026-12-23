@@ -125,7 +125,7 @@ if(mode==='dogs'){
   const eng=new T.PointLight(0xff8a30,0,5,2);eng.position.set(-.6,Y+.6,1.9);S.add(eng);strip.intensity=3;S.add(strip);key.intensity=430;floor.position.y=mir.position.y=-3.4;floor.position.y+=.004;
   // the change: held in fifth, ring out (5.0 to 6.0 s), gap, ring in (8.6 to 9.6 s); the layshaft slows 13,000 to 11,088 in between. One second here is 10 ms
   const wo=.62, r5=68/60, r6=63/65, wl=t=>wo*(r5+(r6-r5)*ss(t,5.6,3.4)); let tab=[0];const dt=1/240;for(let i=0;i<20*240;i++)tab.push(tab.at(-1)+wl(i*dt)*dt);const al=t=>tab[Math.min(tab.length-1,Math.round(t*240))];
-  const TE=9.0,sync=(wo*TE)-(-0),ph6=-(-al(TE)/r6);extra=(t)=>{const ao=wo*t,x=-.30+.30*ss(t,5.0,1.0)+.30*ss(t,8.6,1.0),A=al(t);out.rotation.x=ao;dog.rotation.x=ao;dog.position.x=x;fk.position.x=x;l5.g.rotation.x=l6.g.rotation.x=lay.rotation.x=-A;s5.g.rotation.x=A/r5;s6.g.rotation.x=A/r6+(wo*TE-al(TE)/r6);l5.g.children[0].rotation.x=Math.PI/60*0;
+  const TE=9.0,sync=(wo*TE)-(-0),ph6=-(-al(TE)/r6);extra=(t)=>{const ao=wo*t,x=-.42+.42*ss(t,5.0,1.0)+.42*ss(t,8.6,1.0),A=al(t);out.rotation.x=ao;dog.rotation.x=ao;dog.position.x=x;fk.position.x=x;l5.g.rotation.x=l6.g.rotation.x=lay.rotation.x=-A;s5.g.rotation.x=A/r5+.118;s6.g.rotation.x=A/r6+(wo*TE-al(TE)/r6)+.118;l5.g.children[0].rotation.x=Math.PI/60*0;
    const on=Math.max(1-ss(t,4.9,.3),ss(t,9.4,.4));eng.intensity=9*on;eng.position.x=t<7?-.65:.65};
   l6.g.children[0].rotation.x=0}
 if(mode==='helmet'){
@@ -134,7 +134,7 @@ if(mode==='helmet'){
   // paint: u runs round the head from the left side (x = -1) by the front
   const pc=document.createElement('canvas');pc.width=4096;pc.height=2048;{const c=pc.getContext('2d');c.fillStyle='#a30c1a';c.fillRect(0,0,4096,2048);c.fillStyle='#0c0e11';c.fillRect(0,1330,4096,718);c.fillStyle='#eef0f1';c.fillRect(0,1300,4096,34);
     c.fillStyle='#0c0e11';for(const x0 of[3072-0]){c.beginPath();c.moveTo(x0-210,0);c.lineTo(x0+210,0);c.lineTo(x0+150,1300);c.lineTo(x0-150,1300);c.fill()}c.fillStyle='#0c0e11';c.beginPath();c.moveTo(1024-210,0);c.lineTo(1024+210,0);c.lineTo(1024+260,760);c.lineTo(1024-260,760);c.fill();
-    c.fillStyle='#f2f3f4';c.textAlign='center';c.textBaseline='middle';c.font='800 176px Inter, Arial, sans-serif';for(const x of[2048,0,4096]){c.fillText('BYTEFLARE',x,1130)}c.font='800 250px Inter, Arial, sans-serif';c.fillText('01',3072,820);c.font='800 104px Inter, Arial, sans-serif';c.fillText('BYTEFLARE',1024,1640)}
+    c.fillStyle='#f2f3f4';c.textAlign='center';c.textBaseline='middle';c.font='800 176px Inter, Arial, sans-serif';for(const x of[2048+640,4096-640]){c.fillText('BYTEFLARE',x,1130)}c.font='800 250px Inter, Arial, sans-serif';c.fillText('01',3072,820);c.font='800 104px Inter, Arial, sans-serif';}
   const pt=new T.CanvasTexture(pc);pt.anisotropy=8;pt.colorSpace=T.SRGBColorSpace;const paint=new T.MeshPhysicalMaterial({map:pt,roughness:.32,metalness:.15,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:1.5});const shell=mesh(shape(1.22,1.32,1.42),paint,head);
   const gl=M(0x050608,.06,.35,{clearcoat:1,clearcoatRoughness:.02,envMapIntensity:2.6}),gk=M(0x0a0b0d,.6,.1);
   mesh(shape(1.235,1.335,1.435,{p0:Math.PI*.10,pl:Math.PI*.80,t0:1.10,tl:.78}),gk,head);mesh(shape(1.262,1.362,1.462,{p0:Math.PI*.125,pl:Math.PI*.75,t0:1.155,tl:.67}),gl,head);
@@ -142,12 +142,12 @@ if(mode==='helmet'){
   for(const s of[1,-1]){const h=mesh(cyl(.17,.17,.07,48),dark,head);h.rotation.z=Math.PI/2;h.position.set(s*1.215,-.02,.20);const b=mesh(cyl(.06,.06,.1,6),steel,head);b.rotation.z=Math.PI/2;b.position.set(s*1.23,-.02,.20)}
   // balaclava, collar, shoulders in our red, belts, head-and-neck restraint
   const cloth=noiseTex(512,(c,r,n)=>{for(let i=0;i<n;i+=4){c.fillStyle=i%8?'#8a8a8a':'#6a6a6a';c.fillRect(0,i,n,2)}});cloth.repeat.set(6,6);const suit=M(0x8c0b17,.82,0,{bumpMap:cloth,bumpScale:.8,sheen:.4,sheenRoughness:.6,sheenColor:new T.Color(0xff6a70)}),wh=M(0xbfc2c6,.9,0,{bumpMap:cloth,bumpScale:.6});
-  const nk=mesh(cyl(.66,.78,1.5,60),wh,root);nk.position.y=.95;const co=mesh(new T.TorusGeometry(.80,.17,20,80),M(0x101215,.8,0),root);co.rotation.x=Math.PI/2;co.position.y=.42;co.scale.set(1.05,1.1,1);
+  const nk=mesh(cyl(.70,.80,1.5,60),M(0x17191d,.92,0,{bumpMap:cloth,bumpScale:.8}),root);nk.position.y=.95;const co=mesh(new T.TorusGeometry(.80,.17,20,80),M(0x101215,.8,0),root);co.rotation.x=Math.PI/2;co.position.y=.42;co.scale.set(1.05,1.1,1);
   const uc=document.createElement('canvas');uc.width=4096;uc.height=2048;{const c=uc.getContext('2d');c.fillStyle='#8c0b17';c.fillRect(0,0,4096,2048);c.fillStyle='#0b0d10';for(const s of[-1,1]){c.beginPath();c.moveTo(1024+s*300,300);c.lineTo(1024+s*470,300);c.lineTo(1024+s*330,1700);c.lineTo(1024+s*200,1700);c.fill()}c.fillStyle='#eef0f1';c.font='800 92px Inter, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';}const ut=new T.CanvasTexture(uc);ut.colorSpace=T.SRGBColorSpace;ut.anisotropy=8;const su2=suit.clone();su2.map=ut;su2.color.set(0xffffff);const sg=new T.SphereGeometry(1,96,64);const sm=mesh(sg,su2,root);sm.scale.set(2.65,1.55,1.35);sm.position.y=-1.05;for(const s of[1,-1]){const a=mesh(new T.CapsuleGeometry(.78,1.5,16,48),suit,root);a.position.set(s*2.25,-1.55,.05);a.rotation.z=s*.20;}
   const hn=mesh(new T.TorusGeometry(1.05,.13,16,60,Math.PI),M(0x0d0f12,.3,.2,{clearcoat:1}),root);hn.rotation.x=-Math.PI/2+.5;hn.position.set(0,.55,-.15);hn.rotation.z=0;
   S.add(strip);const rl=new T.RectAreaLight(0xffe2c4,2.2,5,5);rl.position.set(6,4,5);rl.lookAt(0,1.5,0);S.add(rl);floor.position.y=mir.position.y=-2.9;floor.position.y+=.004;
   window.HG=t=>{const j=x=>.10*Math.sin(x*23)+.07*Math.sin(x*37+1);const g=5.3*(ss(t,4.6,1.1)*(1-ss(t,8.6,.9)))-5.3*(ss(t,10.0,1.)*(1-ss(t,13.4,.9)));return g+j(t)*Math.abs(g)/5.3};
-  extra=(t)=>{const g=window.HG(t);head.rotation.z=-g*.040;head.position.x=g*.075;head.position.y=2.15-Math.abs(g)*.012;head.rotation.y=.16*(g/5.3);nk.rotation.z=-g*.03;nk.position.x=g*.03;root.position.y=.0;head.rotation.x=.03*Math.sin(t*.7)}
+  extra=(t)=>{const g=window.HG(t);head.rotation.z=-g*.040;head.position.x=g*.075;head.position.y=1.98-Math.abs(g)*.012;head.rotation.y=.16*(g/5.3);nk.rotation.z=-g*.03;nk.position.x=g*.03;root.position.y=.0;head.rotation.x=.03*Math.sin(t*.7)}
 }
 ax.position.y=h; ax.add(crank);
 if(mode==='one')ax.position.y=1.0;

@@ -34,7 +34,7 @@ FIRE, JRN, CRK, DIF, TRK, COOL, SND = map(_up, ("N14_fire", "N14_journal", "N00_
 TOP, REAR, WHEEL, BLACK, REDC = map(_up, ("TOP", "REAR", "WHEEL", "BLACK_red", "RED_red"))   # _red: after livery_red.py
 for _p, _s, _o in ((TOP, "7bfe3e21", 368), (REAR, "2fe9e65f", 0), (WHEEL, "7bfe3e21", 0), (BLACK, "88df56be", 792), (REDC, "2c14fd83", 804), (FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
     B.HD_SRC.add(_p); _g = glob.glob(os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0") + f"/{_s}*"); B.AUDIO_OF[_p] = ((_g or [_p])[0], _o / 24)
-SIDE = _up("SIDE"); B.HD_SRC.add(SIDE); B.AUDIO_OF[SIDE] = _up("CG_end")[:-3] + "wav"   # the end card: our own closing chord
+SIDE = _up("SIDE_card"); B.HD_SRC.add(SIDE); B.AUDIO_OF[SIDE] = _up("CG_end")[:-3] + "wav"   # the end card: our own closing chord
 def CG(n, d, **kw):
     """one of our own maths shots (cg_shots.py), with its own sound"""
     p = _up("CG_" + n); B.HD_SRC.add(p); B.AUDIO_OF[p] = p[:-3] + "wav"; kw.setdefault("tin", ("fade", 14)); return C(p, 0., d - .05, **kw)
@@ -162,10 +162,9 @@ SCENES = {
         CG("helmet", 14.5, tin=("black", 12), chapter=("13", "CHAPTER THIRTEEN", "The Driver"), chapter_x=1200, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
         CG("blink", 13), CG("heart", 13), CG("pedal", 11),
     ],
-    # ---- 16. BACK TOGETHER: the owner's two rebuild clips, the car in the same red with its lettering on from the first frame (livery_red.py)
+    # ---- 16. BACK TOGETHER: the owner's rebuild clip (the second one puts the body on back to front), the car in the same red with its lettering on from the first frame (livery_red.py)
     16: [
         C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("14", "CHAPTER FOURTEEN", "Back Together"), chapter_x=112, chapter_y=868, chapter_t=0.1, chapter_hold=2.7),
-        C(REDC, 0.00, 4.88, tin=("fade", 14)),
     ],
     # ---- 17. ONE LAP: every chapter at once, in real time
     17: [
@@ -175,7 +174,7 @@ SCENES = {
     18: [
         CG("second", 12.6, tin=("black", 12), chapter=("16", "CHAPTER SIXTEEN", "The Sum"), chapter_x=112, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
         CG("sums", 13.5),
-        C(SIDE, 0.00, 8.00, tin=("fade", 14), endcard=True, endcard_at=2.8),
+        C(SIDE, 0.00, 5.65, tin=("fade", 14), endcard=True, endcard_at=1.4),
     ],
 }
 
