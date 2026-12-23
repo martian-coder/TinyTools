@@ -31,8 +31,8 @@ B.AUDIO_OF.update({N00F: B.HERE + "/src1080/N00_fire.m4a", N05A: B.HERE + "/src1
 
 _up = lambda n: B.HERE + f"/src1080/{n}.mp4"
 FIRE, JRN, CRK, DIF, TRK, COOL, SND = map(_up, ("N14_fire", "N14_journal", "N00_crank", "N00_diff", "TRK", "COOL", "SOUND"))   # the owner's clips (upscale_cpu.py)
-TOP, REAR, BLACK, REDC = map(_up, ("TOP", "REAR", "BLACK", "RED"))
-for _p, _s, _o in ((TOP, "7bfe3e21", 368), (REAR, "2fe9e65f", 0), (BLACK, "88df56be", 792), (REDC, "2c14fd83", 804), (FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
+TOP, REAR, WHEEL, BLACK, REDC = map(_up, ("TOP", "REAR", "WHEEL", "BLACK_red", "RED_red"))   # _red: after livery_red.py
+for _p, _s, _o in ((TOP, "7bfe3e21", 368), (REAR, "2fe9e65f", 0), (WHEEL, "7bfe3e21", 0), (BLACK, "88df56be", 792), (REDC, "2c14fd83", 804), (FIRE, "7de78dac", 0), (JRN, "7de78dac", 138), (CRK, "511b75a7", 264), (DIF, "511b75a7", 612), (TRK, "2fe9e65f", 132), (COOL, "142d8910", 756), (SND, "511b75a7", 752)):
     B.HD_SRC.add(_p); _g = glob.glob(os.environ.get("UPLOADS", "/root/.claude/uploads/3c22eb68-44ea-5ca6-86f4-bcbe2fe62fe0") + f"/{_s}*"); B.AUDIO_OF[_p] = ((_g or [_p])[0], _o / 24)
 def CG(n, d, **kw):
     """one of our own maths shots (cg_shots.py), with its own sound"""
@@ -131,9 +131,24 @@ SCENES = {
             (1.0, 3.4, "POWER IS NOT ENOUGH", "at low speed the engine can push harder than the tyres can hold")]),
         CG("lift", 13), CG("corner", 13), CG("brake", 10),
     ],
-    # ---- 10. BACK TOGETHER: the owner's two rebuild clips; the lettering is drawn on as each body closes
+    # ---- 10. TYRES: how rubber holds a road it hardly touches
     10: [
-        C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("08", "CHAPTER EIGHT", "Back Together"), chapter_x=112, chapter_y=84, chapter_t=0.1, chapter_hold=2.7),
+        C(WHEEL, 0.00, 3.46, tin=("black", 10), chapter=("08", "CHAPTER EIGHT", "Tyres"), chapter_x=1300, chapter_y=790, chapter_t=-0.3, chapter_hold=2.4),
+        CG("touch", 12.5), CG("hyst", 12), CG("window", 12.5), CG("fling", 11.5),
+    ],
+    # ---- 11. FUEL: what one race drinks and weighs
+    11: [
+        CG("fill", 8.9, tin=("black", 12), chapter=("09", "CHAPTER NINE", "Fuel"), chapter_x=112, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
+        CG("perkm", 11.5), CG("weight", 12), CG("airmass", 11.5),
+    ],
+    # ---- 12. MATERIALS: what survives the pull and the fire
+    12: [
+        CG("rods", 13, tin=("black", 12), chapter=("10", "CHAPTER TEN", "Materials"), chapter_x=1130, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
+        CG("skin", 12), CG("fatigue", 12), CG("grow", 11.5),
+    ],
+    # ---- 13. BACK TOGETHER: the owner's two rebuild clips, the car in the same red with its lettering on from the first frame (livery_red.py)
+    13: [
+        C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("11", "CHAPTER ELEVEN", "Back Together"), chapter_x=112, chapter_y=84, chapter_t=0.1, chapter_hold=2.7),
         C(REDC, 0.00, 4.88, tin=("fade", 14)),
     ],
 }

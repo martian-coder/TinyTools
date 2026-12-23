@@ -24,11 +24,4 @@ def paint(f, car, i):
                 k = cv2.GaussianBlur(c.astype(np.float32), (0, 0), 3)[..., None]; q = z.copy(); q[..., 2] = np.minimum(q[..., 2], q[..., :2].mean(2) + 1); z = z * (1 - k) + q * k
             if m.any(): z = cv2.inpaint(np.clip(z, 0, 255).astype(np.uint8), m, 3, cv2.INPAINT_TELEA).astype(np.float32)
     if car == "RED" and i >= 905: m = np.zeros(sh, np.uint8); m[440:472, 645:663] = 1; m[366:374, 594:602] = 1; z = cv2.inpaint(np.clip(z, 0, 255).astype(np.uint8), m, 4, cv2.INPAINT_TELEA).astype(np.float32)   # small made-up label
-    a, b = SWEEP[car]
-    if i >= a:
-        t = word(); h, w = t.shape; H = cv2.getPerspectiveTransform(np.float32([(0, 0), (w, 0), (w, h), (0, h)]), np.float32(at(*QUAD[car], i))); u = (i - a) / (b - a) * 1.25; X = np.arange(w)[None] / w
-        on = t * np.clip((u - X) / .06, 0, 1); edge = np.exp(-((X - u) / .035) ** 2) * np.ones((h, 1)) * (.25 + t) * (u < 1.2)
-        big = lambda q: cv2.resize(cv2.warpPerspective(q.astype(np.float32), np.diag([2., 2., 1.]) @ H, (sh[1] * 2, sh[0] * 2), flags=cv2.INTER_AREA), sh[::-1], interpolation=cv2.INTER_AREA)[..., None]
-        k = big(on) * .92; L = cv2.GaussianBlur(z.mean(2), (0, 0), 3)[..., None]; ink = np.float32([222, 224, 226]) * np.clip(.42 + L / 150, .45, 1.05)   # takes the light of the panel under it
-        z = z * (1 - k) + ink * k; e = big(edge); z += e * np.float32([70, 80, 255]) * .9 + cv2.GaussianBlur(e, (0, 0), 9)[..., None] * np.float32([30, 30, 200])
     return np.clip(z, 0, 255).astype(np.uint8)

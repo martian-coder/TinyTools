@@ -67,6 +67,18 @@ def brake(v0, race, dt=1 / 240.):
     while v > 0: o.append((t, x, v * 3.6)); a = CORNER(v * 3.6) * 9.80665 + .5 * RHO * CDA * v * v / MASS if race else 1.0 * 9.80665; v -= a * dt; x += max(v, 0) * dt; t += dt
     return np.array(o + [(t, x, 0.)])
 
+# ---- scene 10: tyres
+PATCH, REAL = 450., .01                              # cm2 of footprint (30 x 15 cm, our example), share truly touching (Persson: about 1% on a road)
+TREAD_G = VMAX ** 2 / RW / 9.80665; TURNS = W_WHEEL / 2 / np.pi
+def temp_grip(T): T = np.asarray(T, float); return 1 - .01 * np.where(T < 105, (T - 105) / 5, (T - 105) / 10) ** 2       # best at 105 C, 1% down at 100 and 115 (modern slick, simplified)
+# ---- scene 11: fuel. About 210 litres carried from the start, 305 km race
+TANK, PETROL, RACE = 210., .745, 305.; LOAD = TANK * PETROL; PER_KM = TANK / RACE; AIR_RACE = LOAD * AFR
+def sprint(m, a=200, b=300):
+    """(time, speed km/h) from a to b km/h at full throttle, with m kg of car, driver and fuel"""
+    R = run(30., m=m); i, j = [int(np.argmax(R[:, 1] * 3.6 >= k)) for k in (a, b)]; o = R[i:j + 1, :2].copy(); o[:, 0] -= o[0, 0]; o[:, 1] *= 3.6; return o
+# ---- scene 12: materials (MPa, g/cm3); aluminium spreads heat at 6e-5 m2/s, a burn lasts 60 degrees of crank
+STEEL, TITAN = (1517., 7.85), (1250., 4.43); DIFF = 6e-5; BURN = 60 / 360 / (RPM / 60); SKIN = np.sqrt(DIFF * BURN); TURNS_RACE = RPM * 90; PIPE = 15e-6 * .6 * 850
+
 if __name__ == "__main__":
     print(f"""displacement {V*1e3:.2f} L ({VC*1e6:.0f} cc each) | w {w:.0f} rad/s | power {P/1e3:.0f} kW = {P/745.7:.0f} hp | mean piston {V_MEAN:.1f} m/s
 gas force {F_GAS/1e3:.1f} kN = {F_GAS/9806.65:.1f} t on {A*1e4:.1f} cm2 | peak acceleration {ACC/9.80665:.0f} g, x {M_PISTON*1e3:.0f} g = {F_IN/1e3:.1f} kN | fires {FIRES:.0f}/s, each cylinder {FIRES/12:.0f}/s
@@ -79,3 +91,6 @@ modelled torque: min {TOTAL(_t).min():.0f} max {TOTAL(_t).max():.0f} mean {TOTAL
     a = np.arange(0, 720.); b1, b2 = brake(200, True), brake(200, False)
     print(f"four big cylinders: {BIG['bore']:.0f} x {BIG['stroke']:.0f} mm, {BIG['rpm']:.0f} rpm, {BIG['hp']:.0f} hp; piston area {12*A*1e4:.0f} v {4*A*K4**2*1e4:.0f} cm2; shake {np.abs(shake4(a)).max()/9806.65:.2f} t v {np.abs(shake(a, 12)).max():.3f} N; petrol {45/.745*60/1000:.1f} L/min")
     print(f"grip: downforce = weight at {CEIL:.0f} km/h, at 340 {DOWN(340)/9.80665:.0f} kg; cornering 100/200/300: {np.round(CORNER([100,200,300]),1)} g; 200-0: {b1[-1,1]:.0f} m {b1[-1,0]:.1f} s v {b2[-1,1]:.0f} m {b2[-1,0]:.1f} s; 340-0 {brake(340,True)[-1,1]:.0f} m; first g at 340 {CORNER(340)+.5*RHO*CDA*(340/3.6)**2/MASS/9.80665:.1f}")
+    f, e = sprint(MASS + LOAD), sprint(MASS)
+    print(f"tyres: {PATCH*REAL:.1f} cm2 really touching, tread {TREAD_G:.0f} g at {TURNS:.0f} turns/s | fuel: {LOAD:.0f} kg, {PER_KM:.2f} L/km, {AIR_RACE:.0f} kg of air; 200-300: {e[-1,0]:.2f} s empty, {f[-1,0]:.2f} s full")
+    print(f"materials: titanium {TITAN[0]/TITAN[1]:.0f} v steel {STEEL[0]/STEEL[1]:.0f}, burn {BURN*1e3:.2f} ms, skin {SKIN*1e3:.2f} mm, {TURNS_RACE/1e6:.2f} million turns, pipe +{PIPE*1e3:.1f} mm")

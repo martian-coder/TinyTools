@@ -45,7 +45,7 @@ class Hud:
         m = np.zeros((y1 - y0, x1 - x0), np.uint8); cv2.fillPoly(m, np.round((p - (x0, y0)) * 16).astype(np.int32)[None], 255, cv2.LINE_AA, 4); k = m[..., None].astype(np.float32) / 255 * a; r = s.f[y0:y1, x0:x1]; r[:] = r * (1 - k) + np.float32(c[::-1]) * k
     def dot(s, x, y, r, c, a=1., glow=0.):
         q = np.linspace(0, 2 * np.pi, 28); s.poly(np.c_[x + r * np.cos(q), y + r * np.sin(q)], c, a)
-        if glow: cv2.circle(s.g, (int(x / 4), int(y / 4)), max(1, int(r / 3)), [float(v) * a * s.a * glow for v in c[::-1]], -1)
+        if glow: cv2.circle(s.g, (int(x / 4), int(y / 4)), max(1, int(r / 3)), [float(v) * a * s.a * glow * .4 for v in c[::-1]], -1)
     def shade(s, x0, y0, x1, y1, a, soft=60):
         m = np.zeros((H // 8, W // 8), np.float32); cv2.rectangle(m, (int(x0 / 8), int(y0 / 8)), (int(x1 / 8), int(y1 / 8)), 1., -1); m = cv2.resize(cv2.GaussianBlur(m, (0, 0), soft / 8), (W, H)); s.f *= (1 - m * a * s.a)[..., None]
     def out(s):
@@ -63,6 +63,80 @@ def curve(h, xs, ys, X, Y, k, c, w=5, a=1., glow=.5):
     h.dot(*p[k], 9, WH, a, glow)
 num = lambda v, d=0: f"{v:,.{d}f}"
 
+# ---------------------------------------------------------------- the owner's footage: sharp behind the figures, and the real part in its own window
+SRC = HERE + "/src1080/"
+class Play:
+    """clips one after another at their own speed (24 fps, never stretched), a short dissolve between them: (file, start s, length s, crop x y w h)"""
+    def __init__(s, segs, size, fade): s.g = segs; s.z = size; s.fd = fade; s.c = {}; s.at = {}; s.last = {}
+    def _get(s, j, k):
+        n, a, d, cr = s.g[j]; want = int(round(a * FPS)) + k
+        if j not in s.c: s.c[j] = cv2.VideoCapture(SRC + n + ".mp4"); s.at[j] = 0
+        if want < s.at[j] or want > s.at[j] + 40: s.c[j].set(1, want); s.at[j] = want
+        while s.at[j] <= want:
+            ok, f = s.c[j].read(); s.at[j] += 1
+            if not ok: break
+            s.last[j] = f
+        f = s.last[j]
+        if cr: x, y, w, h = cr; f = f[y:y + h, x:x + w]
+        return cv2.resize(f, s.z, interpolation=cv2.INTER_AREA if s.z[0] < f.shape[1] else cv2.INTER_CUBIC).astype(np.float32) if f.shape[1::-1] != s.z else f.astype(np.float32)
+    def frame(s, i):
+        t0 = 0; o = None
+        for j, (n, a, d, cr) in enumerate(s.g):
+            L = int(round(d * FPS)); last = j == len(s.g) - 1
+            if t0 <= i < t0 + L or (last and i >= t0):
+                assert i < t0 + L + 2, f"footage too short: {n}"
+                f = s._get(j, min(i - t0, L - 1)); o = f if o is None else o * (1 - min(1, (i - t0 + 1) / s.fd)) + f * min(1, (i - t0 + 1) / s.fd)
+            t0 += L - s.fd
+        return o
+FULL = None; BAY = (420, 400, 1180, 664)      # the engine bay alone, below the lifted bodywork and clear of the mark in the corner
+# shot: (brightness, [footage], [darker patches under the figures: x0 y0 x1 y1 amount])
+PLATE = dict(
+    sankey=(.80, [("N00_fire", 0, 10.8, FULL), ("N14_fire", 0, 3.4, FULL)], [(100, 850, 1300, 1010, .55), (1660, 210, 1900, 760, .45), (130, 220, 700, 720, .4)]),
+    wave=(.80, [("TOP", 0, 4.6, FULL), ("N05_air", 0, 5.2, FULL), ("V2_tear", 4.4, 5.2, BAY)], [(130, 110, 1330, 1000, .55)]),
+    tone=(.80, [("N00_crank", 0, 13.2, FULL)], [(130, 130, 1330, 1000, .5), (1330, 860, 1700, 1000, .5)]),
+    bores=(.80, [("TOP", 0, 4.6, FULL), ("V2_tear", 4.6, 5., BAY), ("N00_fire", 0, 4.4, FULL)], [(90, 120, 1830, 1000, .42)]),
+    power=(.80, [("V2_tear", 4.4, 5.2, BAY), ("N00_fire", 0, 10.6, FULL)], [(90, 150, 1230, 1000, .5), (1300, 200, 1840, 720, .5)]),
+    shake=(.80, [("N00_crank", 0, 13.2, FULL)], [(90, 200, 1830, 1000, .48)]),
+    cost=(.80, [("N05_air", 0, 5.2, FULL), ("N14_journal", 0, 4.2, FULL), ("N05_valve", 0, 3.6, FULL), ("N14_fire", 3.4, 1.6, FULL)], [(90, 140, 1830, 1000, .55)]),
+    corner=(.70, [("SIDE", 0, 9., FULL), ("TRK", 0, 4.4, FULL)], [(240, 150, 880, 800, .4), (1040, 180, 1760, 760, .55), (90, 850, 1330, 1000, .5)]),
+    fling=(.75, [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8.6, FULL)], []), fill=(1., [("SIDE", 0, 9., FULL)], []),
+    perkm=(.80, [("N05_air", 0, 5.2, FULL), ("N14_fire", 0, 5., FULL), ("N05_valve", 0, 3.6, FULL)], [(90, 130, 1830, 1000, .55)]),
+    airmass=(.80, [("N05_air", 1.4, 3.8, FULL), ("TOP", 0, 4.6, FULL), ("V2_tear", 4.8, 4.8, BAY)], [(90, 130, 1830, 1000, .45)]),
+    skin=(.92, [("N14_fire", 0, 5., FULL), ("N14_journal", 0, 4.2, FULL), ("N14_fire", 0, 4.6, FULL)], [(960, 120, 1900, 1010, .62)]),
+    fatigue=(.85, [("N00_crank", 0, 13.2, FULL)], []), grow=(.80, [("N00_fire", 0, 10.8, FULL), ("N14_fire", 0, 2., FULL)], []))
+# shot: x, y, width, label, [footage]
+_cyl, _crank, _box, _pipe, _trump, _pist = (330, 60, 1120, 630), (330, 380, 1120, 630), (700, 250, 1120, 630), (1040, 420, 800, 450), (480, 0, 960, 540), (300, 90, 1280, 720)
+INSET = dict(
+    press=(50, 440, 340, "the real thing: a cylinder firing", [("N00_fire", 0, 10.8, _cyl), ("N14_fire", 0, 4., _pist)]),
+    accel=(1492, 200, 372, "the real pistons and crank", [("N00_crank", 0, 12.4, _crank)]),
+    duo=(30, 470, 330, "this engine, running", [("N00_fire", 0, 10.8, _cyl), ("N00_crank", 3, 3., _crank)]),
+    v12=(1530, 300, 340, "the real engine", [("TOP", 0, 4.6, FULL), ("N00_fire", 0, 10.4, FULL)]),
+    gear=(1484, 812, 380, "the real gears", [("N00_crank", 8.8, 4.4, _box), ("N00_diff", 0, 4.7, FULL), ("N00_crank", 7.4, 6., _box)]),
+    runup=(1480, 790, 384, "the car this drives", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 9., FULL)]),
+    drag=(120, 790, 400, "the shape that meets the air", [("SIDE", 0, 9., FULL), ("TRK", 0, 4.4, FULL)]),
+    sankey=(1500, 812, 364, "the third you can use", [("N00_crank", 0, 13.2, _crank)]),
+    wave=(1384, 250, 480, "the real exhaust", [("N00_fire", 0, 10.8, _pipe), ("N00_crank", 0, 3.8, _pipe)]),
+    tone=(1384, 250, 480, "the trumpets that sing", [("TOP", 0, 4.6, _trump), ("N05_air", 0, 5.2, FULL), ("V2_tear", 7., 2.7, (780, 400, 560, 315))]),
+    bores=(1424, 762, 440, "the real pistons", [("N14_fire", 0, 5., _pist), ("N00_crank", 0, 8.6, _crank)]),
+    power=(1460, 790, 404, "twelve of these, taking turns", [("N14_fire", 0, 5., _pist), ("N05_valve", 0, 3.6, FULL), ("N05_air", 0, 5.2, FULL), ("TOP", 0, 1.5, FULL)]),
+    shake=(1470, 776, 394, "a partner for every piston", [("N00_fire", 0, 10.8, _cyl), ("N14_fire", 0, 3., _pist)]),
+    cost=(1424, 668, 400, "three times as many parts", [("N05_valve", 0, 3.6, FULL), ("N00_crank", 0, 10., _crank)]),
+    lift=(1424, 846, 340, "wings, front and rear", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 9., FULL)]),
+    corner=(1424, 786, 420, "what holds it to the road", [("REAR", 0, 3.4, (1040, 440, 520, 292)), ("TRK", 0, 4.4, (560, 420, 960, 540)), ("SIDE", 0, 6., (1200, 330, 720, 405))]),
+    brake=(1424, 206, 420, "this car", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 6., FULL)]),
+    perkm=(1330, 690, 480, "where every drop goes", [("N00_fire", 0, 10.8, _cyl)]), weight=(1430, 806, 380, "the same car", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8., FULL)]),
+    airmass=(1330, 170, 480, "twelve ways in", [("TOP", 0, 4.6, _trump), ("N05_air", 0, 5.2, FULL), ("TOP", 0, 2., _trump)]), fatigue=(1330, 720, 480, "every one of these, every turn", [("N00_fire", 0, 10.8, _cyl), ("N14_fire", 0, 1.5, _pist)]),
+    grow=(1330, 690, 480, "the real pipes, glowing", [("N00_fire", 0, 10.8, _pipe)]))
+_pl = {}
+def inset(h, n, t):
+    if n not in INSET: return
+    x, y, w, lab, segs = INSET[n]; hh = int(w * 9 / 16); q = 1 - (1 - np.clip((t - .7) / .55, 0, 1)) ** 3; a = h.a
+    if q <= 0: return
+    if n not in _pl: _pl[n] = Play(segs, (w, hh), 6)
+    f = _pl[n].frame(int(round(max(0, t - .7) * FPS))) * 1.08; k = max(2, int(w * q)); f = f.copy(); g = np.linspace(0, 1, 46)[:, None, None]; f[-46:] *= 1 - .72 * g
+    h.shade(x - 6, y - 6, x + k + 6, y + hh + 6, .55 * q, 34); r = h.f[y:y + hh, x:x + k]; r[:] = r * (1 - a) + f[:, :k] * a
+    h.line([(x, y), (x + k, y), (x + k, y + hh), (x, y + hh), (x, y)], WH, 2, .5); h.line([(x, y + 22), (x, y), (x + 34, y)], RED, 4, 1.); h.text(x + 14, y + hh - 38, lab, WH, 24, SEMI, E(t, 1.2, .4))
+
 # ---------------------------------------------------------------- the shots: draw(h, t, dur)
 def press(h, t, D):
     th = -200 + 110 * t; x0, y0, x1, y1 = 1010, 190, 1790, 500; a = E(t, .5); X = lambda d: x0 + (x1 - x0) * (np.asarray(d) + 180) / 720; Y = lambda p: y1 - (y1 - y0) * np.asarray(p) / 112
@@ -76,14 +150,14 @@ def press(h, t, D):
 def accel(h, t, D):
     h.shade(0, 560, 880, 1080, .5)
     th = 130 * t; x0, y0, x1, y1 = 130, 200, 850, 500; a = E(t, .5); X = lambda d: x0 + (x1 - x0) * np.asarray(d) / 360; Y = lambda g: y1 - (y1 - y0) * (np.asarray(g) + 4600) / 11300
-    h.axes(x0, y0, x1, y1, "one turn of the crank", "force on the piston, g", a, 0); h.line([(x0, Y(0)), (x1, Y(0))], WH, 1, .35 * a); h.text(x0 - 14, Y(0) - 15, "0", GR, 22, REG, a, "r"); d = np.arange(0, 360.1, 1.); g = -M.piston(d)[1] / 9.80665; now = th % 360; curve(h, d, g, X, Y, now, OR, 5, a)
+    h.axes(x0, y0, x1, y1, "one turn of the crank", "piston acceleration, g", a, 0); h.line([(x0, Y(0)), (x1, Y(0))], WH, 1, .35 * a); h.text(x0 - 14, Y(0) - 15, "0", GR, 22, REG, a, "r"); d = np.arange(0, 360.1, 1.); g = -M.piston(d)[1] / 9.80665; now = th % 360; curve(h, d, g, X, Y, now, OR, 5, a)
     h.text(x1, y0 - 44, num(abs(np.interp(now, d, g)) // 50 * 50) + " g", WH, 34, BOLD, a, "r"); h.text(X(180), Y(0) - 42, "the bottom: stop and turn", GR, 23, REG, a, "m")
     x = 130; h.head(x, 610, "STOP, TURN, GO: 433 TIMES A SECOND", E(t, 1.6)); h.text(x, 652, "g-force  =  crank radius  \u00d7  spin\u00b2  \u00d7  rod factor", WH, 34, REG, E(t, 2.4)); h.text(x, 704, "25.1 mm  \u00d7  1,361\u00b2  \u00d7  1.23", WH, 34, REG, E(t, 4.))
     h.text(x, 752, num(5800 * E(t, 5., 1.2)) + " g", WH, 92, BOLD, E(t, 4.9)); h.text(x + 370, 776, "a 300 gram piston", GOLD, 34, SEMI, E(t, 6.6)); h.text(x + 370, 818, "pulls like 1.7 tonnes", GOLD, 34, SEMI, E(t, 6.6)); h.text(x, 890, "a fighter pilot pulls about 9", WH, 34, REG, E(t, 8.4)); h.note("shown 600 times slower than real")
 def duo(h, t, D):
     for x, n, sub, c, v in ((764, "ORDINARY CAR", "2.0 litre, four cylinders", WH, ("6,000", num(M.ROAD["mean"], 1), num(round(M.ROAD["g"], -1)), num(M.ROAD["hp"] / M.ROAD["litres"]))), (1562, "THIS V12", "3.5 litre, twelve cylinders", GOLD, ("13,000", "21.8", "5,800", "234"))):
         a = E(t, .6); h.line([(x - 26, 200), (x - 26, 200 + 640 * a)], RED if c is GOLD else GR, 3, .9 * a); h.text(x, 190, n, c, 36, BOLD, a); h.text(x, 236, sub, GR, 26, REG, a)
-        for i, (k, u) in enumerate((("revs a minute", ""), ("piston speed", " m/s"), ("force on the piston", " g"), ("power from each litre", " hp"))):
+        for i, (k, u) in enumerate((("revs a minute", ""), ("piston speed", " m/s"), ("piston acceleration", " g"), ("power from each litre", " hp"))):
             q = E(t, 1.8 + 2.1 * i); y = 306 + i * 136; h.text(x, y, k, GR, 26, REG, q); h.text(x, y + 30, v[i] + u, c, 60, BOLD, q)
     h.head(112, 904, "SAME WIDTH OF PISTON, A SHORTER STROKE", E(t, 9.8)); h.text(112, 940, "less distance to travel means it can turn more than twice as fast", WH, 32, REG, E(t, 10.2))
 def v12(h, t, D):
@@ -146,7 +220,7 @@ def sankey(h, t, D):
     h.head(112, 868, "WHERE THE PETROL GOES", E(t, 1.4)); h.text(112, 906, "45 g/s  \u00d7  43 MJ/kg  =  1.9 MW in,  612 kW out:  about one third moves the car", WH, 36, REG, E(t, 7.4)); h.text(112, 958, "an ordinary engine wastes a similar share, but burns only about 8 grams a second", GOLD, 34, SEMI, E(t, 9.4))
 WAVE_T0 = lambda k: 1.6 + k * .62
 def wave(h, t, D):
-    x0, x1 = 210, 1790; X = lambda a: x0 + (x1 - x0) * a / 2; q = np.linspace(0, 2, 1400); sh = lambda d: np.exp(-(d / .034) ** 2 / 2); lvl = [E(t, WAVE_T0(k), .5) for k in range(12)]; a = E(t, .4)
+    x0, x1 = 210, 1290; X = lambda a: x0 + (x1 - x0) * a / 2; q = np.linspace(0, 2, 1400); sh = lambda d: np.exp(-(d / .034) ** 2 / 2); lvl = [E(t, WAVE_T0(k), .5) for k in range(12)]; a = E(t, .4)
     for k in range(12):
         y = 236 + k * 29; h.line([(x0, y), (x1, y)], WH, 1, .10 * a); b = lvl[k] * sh(q - (k + .5) / 6); m = b > .004; h.text(x0 - 22, y - 16, str(k + 1), WH if lvl[k] > .5 else GR, 21, SEMI, a, "r")
         if m.sum() > 2: h.line(np.c_[X(q[m]), y - 46 * b[m]], OR if k % 2 else CY, 4, lvl[k], .5)
@@ -155,7 +229,7 @@ def wave(h, t, D):
     h.head(112, 916, "TWELVE PULSES BECOME ONE NOTE", E(t, 9.4)); h.text(112, 954, "13,000  \u00f7  60  \u00d7  6 fires a turn  =  1,300 Hz,  close to a high E", WH, 38, REG, E(t, 10.))
 def tone(h, t, D):
     for y, f, n, sub, c, t0, t1 in ((330, 200, "ORDINARY FOUR-CYLINDER", "6,000 rpm: 200 pulses a second", WH, .8, 5.2), (650, 1300, "THIS V12", "13,000 rpm: 1,300 pulses a second", GOLD, 5.4, 11.)):
-        a = E(t, t0 if t0 > 1 else .3); on = E(t, t0, .3) * (1 - E(t, t1, .4)); x = np.linspace(210, 1790, 1800); u = (x - 210) / 1580 * .02 + t * .004; h.text(210, y - 170, n, c, 36, BOLD, a); h.text(210, y - 124, sub, GR, 28, REG, a)
+        a = E(t, t0 if t0 > 1 else .3); on = E(t, t0, .3) * (1 - E(t, t1, .4)); x = np.linspace(210, 1290, 1800); u = (x - 210) / 1080 * .02 + t * .004; h.text(210, y - 170, n, c, 36, BOLD, a); h.text(210, y - 124, sub, GR, 28, REG, a)
         h.line(np.c_[x, y - (18 + 52 * on) * np.sin(2 * np.pi * f * u)], c, 5 if f < 500 else 4, a * (.45 + .55 * on), .6 * on)
     h.head(112, 868, "WHY IT HOWLS", E(t, 6.6)); h.text(112, 906, "1,300  \u00f7  200  =  six and a half times as many pulses: nearly three octaves higher", WH, 38, REG, E(t, 7.2)); h.text(112, 962, "the same slice of time, one fiftieth of a second", GR, 28, REG, E(t, 1.))
 
@@ -189,7 +263,7 @@ def shake(h, t, D):
     for y, n, sub, c, v, a in ((350, "FOUR CYLINDERS", "all four pistons slow down together, twice a turn", WH, M.shake4, E(t, .5)), (690, "V12", "every piston has a partner doing the opposite", GOLD, lambda q: M.shake(q, 12), E(t, 3.4))):
         f = v(d) / 9806.65; now_v = float(v(now)) / 9806.65; Y = lambda q, y=y: y - np.asarray(q) * 42; h.line([(x0, y), (x1, y)], WH, 1, .25 * a); curve(h, d, f, lambda q: x0 + (x1 - x0) * np.asarray(q) / 720, Y, now / 3, OR if c is WH else CY, 5, a)
         h.text(112, y - 120, n, c, 40, BOLD, a); h.text(112, y - 68, f"{abs(now_v):.1f} tonnes", c, 84, BOLD, a); h.text(112, y + 40, sub, GR, 27, REG, a)
-    h.text(x0, 176, "force shaking the whole engine up and down", GR, 26, REG, E(t, .5)); h.head(112, 880, "TWELVE CANCEL OUT TO ZERO", E(t, 6.)); h.text(112, 918, "a big four shakes itself with 2.7 tonnes, 300 times a second. The V12 stands still", WH, 38, REG, E(t, 6.6))
+    h.text(x0, 176, "force shaking the whole engine up and down", GR, 26, REG, E(t, .5)); h.head(112, 880, "TWELVE CANCEL OUT TO ZERO", E(t, 6.)); h.text(112, 918, "a big four shakes with 2.7 tonnes, 300 times a second: the V12, zero", WH, 38, REG, E(t, 6.6))
 def cost(h, t, D):
     h.text(1010, 176, "FOUR", WH, 34, BOLD, E(t, .4), "r"); h.text(1330, 176, "TWELVE", GOLD, 34, BOLD, E(t, .4), "r")
     for i, (n, a_, b_) in enumerate((("pistons, rods and spark plugs", 12, 36), ("valves and springs", 32, 96), ("rings rubbing on cylinder walls", 12, 36), ("bearings on the rods", 4, 12))):
@@ -200,7 +274,7 @@ def lift(h, t, D):
     k = 340 * E(t, 1., 7.); x0, y0, x1, y1 = 860, 210, 1790, 790; h.shade(60, 160, 1860, 960, .62, 110); a = E(t, .4); X = lambda q: x0 + (x1 - x0) * np.asarray(q) / 360; Y = lambda q: y1 - (y1 - y0) * np.asarray(q) / 1800; h.axes(x0, y0, x1, y1, "km/h", "air pressing the car down, kg", a, 0); v = np.arange(0, 341.); kg = M.DOWN(v) / 9.80665
     for q in (100, 200, 300): h.text(X(q), y1 + 14, str(q), GR, 25, REG, a, "m")
     h.line([(x0, Y(600)), (x1, Y(600))], RED, 3, a); h.text(x0 + 16, Y(600) - 42, "weight of the car and driver: 600 kg", WH, 28, SEMI, a); curve(h, v, kg, X, Y, k, CY, 6, a, .7); h.dot(X(M.CEIL), Y(600), 12, GOLD, E(t, 5.4), 1.); h.text(X(M.CEIL) + 24, Y(600) + 14, "206 km/h", GOLD, 40, BOLD, E(t, 5.4))
-    h.text(120, 230, num(k) + " km/h", WH, 84, BOLD, a); h.text(120, 340, num(float(M.DOWN(k)) / 9.80665) + " kg", CY, 84, BOLD, a); h.text(120, 450, "of air on its back", GR, 32, REG, a); h.text(120, 570, "above 206 km/h", GOLD, 40, SEMI, E(t, 6.4)); h.text(120, 622, "it could drive on the ceiling", GOLD, 40, SEMI, E(t, 6.4)); h.head(112, 880, "WINGS THAT PUSH DOWN", a); h.text(112, 918, "\u00bd  \u00d7  air density  \u00d7  3 m\u00b2 of wing and floor  \u00d7  speed\u00b2", WH, 38, REG, E(t, 1.4))
+    h.text(120, 230, num(k) + " km/h", WH, 84, BOLD, a); h.text(120, 340, num(float(M.DOWN(k)) / 9.80665) + " kg", CY, 84, BOLD, a); h.text(120, 450, "of air on its back", GR, 32, REG, a); h.text(120, 570, "above 206 km/h", GOLD, 40, SEMI, E(t, 6.4)); h.text(120, 622, "it could drive on the ceiling", GOLD, 40, SEMI, E(t, 6.4)); h.head(112, 880, "WINGS THAT PUSH DOWN", a); h.text(112, 918, "\u00bd  \u00d7  air density  \u00d7  3 m\u00b2 downforce area  \u00d7  speed\u00b2", WH, 38, REG, E(t, 1.4))
 def corner(h, t, D):
     k = 60 + 240 * E(t, 1.4, 7.); g = float(M.CORNER(k)); cx, cy, u = 560, 470, 58.; a = E(t, .4)
     for j in range(1, 6): z = np.linspace(0, 2 * np.pi, 120); h.line(np.c_[cx + u * j * np.cos(z), cy + u * j * np.sin(z)], WH, 1, (.45 if j % 2 else .2) * a); h.text(cx + 8, cy - u * j - 28, f"{j}", GR, 21, REG, a)
@@ -213,6 +287,127 @@ def brake(h, t, D):
     for y, n, b, c in ((340, "THIS CAR", BR[0], GOLD), (560, "ORDINARY CAR", BR[1], WH)):
         i = min(len(b) - 1, int(u * 240)); x, v = b[i, 1], b[i, 2]; h.text(x0, y - 84, n, c, 32, BOLD, a); h.poly([(x0, y - 22), (L(x), y - 22), (L(x), y + 22), (x0, y + 22)], c, .5 * a); h.dot(L(x), y, 24, c, a, .8); h.text(L(x) + 40, y - 34, f"{v:.0f} km/h" if v > 0 else f"{x:.0f} m, {b[-1, 0]:.1f} s", c, 46, BOLD, a)
     h.head(112, 880, "BRAKING FROM 200, IN REAL TIME", a); h.text(112, 918, "energy to lose  =  \u00bd \u00d7 600 kg \u00d7 (55.6 m/s)\u00b2  =  0.93 megajoules, turned into heat in the discs", WH, 36, REG, E(t, 3.4))
+
+# ---- scene 10: tyres
+def stones(x, seed=3):
+    """height 0..1 of a rough road, x in millimetres"""
+    r = np.random.default_rng(seed); y = np.zeros_like(x)
+    for k in range(-2, 90): c = k * 3. + r.uniform(-.5, .5); hh = r.uniform(.55, 1.); w = r.uniform(1.0, 1.35); y = np.maximum(y, hh * np.clip(1 - ((x - c) / w) ** 2, 0, 1) ** .6)
+    return y + .02 * np.sin(x * 9.1) + .015 * np.sin(x * 23.7)
+def magnifier(h, x0, y0, x1, y1, a, lab):
+    h.shade(x0 - 10, y0 - 10, x1 + 10, y1 + 10, .75 * a, 40); h.line([(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)], WH, 2, .5 * a); h.line([(x0, y0 + 24), (x0, y0), (x0 + 38, y0)], RED, 4, a); h.text(x0, y0 - 44, lab, GR, 26, SEMI, a)
+def contact(h, x0, y0, x1, y1, mm, scroll, a, lag, arrows=0.):
+    """the road (stone) and the tread (rubber) in section, pressed together; lag: how slowly the rubber springs back behind each stone"""
+    n = x1 - x0; x = np.linspace(0, mm, n); y = stones(x + scroll); lvl = .74; rub = np.maximum(y, lvl - .10); sm = cv2.GaussianBlur(rub[None].astype(np.float32), (0, 0), n / mm * .16)[0]
+    if lag:   # the road runs right to left under the tread: behind a stone (left of it) the rubber is still up
+        out = sm.copy(); k = np.exp(-mm / n / lag); g = lvl - .13
+        for i in range(n - 2, -1, -1): out[i] = max(sm[i], g + (out[i + 1] - g) * k)
+        sm = out
+    sm = np.maximum(sm, y); hh = y1 - y0; Yp = lambda v: y1 - 18 - v * hh * .50; X = np.arange(x0, x1); q = E(1 if a > .99 else a, 0, 1)
+    h.poly(np.r_[np.c_[X, Yp(sm)], [(x1, y0 + 2), (x0, y0 + 2)]], (38, 40, 46), .96 * q); h.poly(np.r_[np.c_[X, Yp(y)], [(x1, y1 - 2), (x0, y1 - 2)]], (104, 108, 114), .96 * q); h.line(np.c_[X, Yp(y)], (190, 196, 204), 2, .8 * q); h.line(np.c_[X, Yp(sm)], (120, 124, 134), 2, .7 * q)
+    on = (sm - y) < .012; e = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0])); spans = [(i, j) for i, j in zip(e[::2], e[1::2]) if j - i > 3]
+    for i, j in spans:
+        p = np.c_[X[i:j], Yp(y[i:j])]; h.line(p, OR, 7, q, .9)
+    if arrows:   # one set for each stone, square to its face: the leading face (right) is pressed hardest, the back hardly at all
+        ys = cv2.GaussianBlur(y[None].astype(np.float32), (0, 0), 14)[0]; gr = np.gradient(ys) * hh * .5; mm_ = 3 * n / mm; done = -99
+        for i, j in sorted(spans, key=lambda q: q[0] - q[1]):
+            c = (i + j) / 2
+            if j - i < 26 or c < 90 or c > n - 110 or (np.abs(np.array(done) - c) < mm_ * .6).any(): continue
+            done = np.r_[done, c]
+            for u, L in ((.86, 1.), (.40, .45)):
+                k = int(i + (j - i) * u); nx, ny = -gr[k], -1.; z = np.hypot(nx, ny); nx, ny = nx / z, ny / z; px, py = X[k], Yp(sm[k]) - 4; ln = 96 * L * arrows; tx, ty = px + nx * ln, py + ny * ln; h.line([(px, py), (tx, ty)], GOLD, 5, q * arrows); h.poly([(px - nx * 4 , py - ny * 4 + 4), (px + nx * 16 - ny * 8, py + ny * 16 + nx * 8), (px + nx * 16 + ny * 8, py + ny * 16 - nx * 8)], GOLD, q * arrows)
+    return sum(j - i for i, j in spans) / n
+def touch(h, t, D):
+    a = E(t, .5); x0, y0, x1, y1 = 1010, 170, 1810, 440; magnifier(h, x0, y0, x1, y1, a, "the footprint, magnified: rubber above, road below"); contact(h, x0, y0, x1, y1, 22, 3.2 * t, a, 0)
+    x = 1010; h.shade(980, 500, 1850, 1000, .45, 80); h.head(x, 540, "ALMOST NOTHING TOUCHES", E(t, 2.)); h.text(x, 580, "footprint of one tyre:  30 cm \u00d7 15 cm  =  450 cm\u00b2", WH, 34, REG, E(t, 2.8)); h.text(x, 632, "only the tips of the stones touch:  \u00d7 1%", WH, 34, REG, E(t, 4.6))
+    k = 450 - 445.5 * E(t, 6., 1.8); h.text(x, 690, (num(k) if k > 20 else f"{k:.1f}") + " cm\u00b2", OR, 104, BOLD, E(t, 5.9)); h.text(x, 836, "about one postage stamp for each wheel", GOLD, 34, SEMI, E(t, 8.2)); h.text(x, 884, "that is what steers, stops and pushes the car", WH, 34, REG, E(t, 9.4))
+def hyst(h, t, D):
+    a = E(t, .4); x0, y0, x1, y1 = 880, 170, 1810, 530; magnifier(h, x0, y0, x1, y1, a, "tread sliding over the stones, pressed hardest on their front faces"); contact(h, x0, y0, x1, y1, 13, 120 - 6. * t, a, 1.5, E(t, 2.4))
+    x = 880; h.shade(850, 580, 1850, 1010, .45, 80); h.head(x, 620, "RUBBER IS SLOW TO SPRING BACK", E(t, 1.6)); h.text(x, 660, "behind each stone it closes late and barely pushes", WH, 32, REG, E(t, 3.)); h.text(x, 706, "that difference in push is grip", GOLD, 34, SEMI, E(t, 4.4))
+    h.text(x, 780, "3 m/s of slip  \u00f7  3 mm between stones", WH, 36, REG, E(t, 6.)); h.text(x, 832, num(1000 * E(t, 7., 1.2)) + " squeezes a second", OR, 72, BOLD, E(t, 6.9)); h.text(x, 936, "and every squeeze turns into heat", WH, 34, REG, E(t, 8.8)); h.text(x, 990, "example, shown 500 times slower than real", GR, 26, REG)
+def window_T(t): return 92 + 13 * E(t, 1.6, 3.4) + 17 * E(t, 6.4, 2.6) - 17 * E(t, 9.8, 1.6)
+def window(h, t, D):
+    a = E(t, .4); T = window_T(t); x0, y0, x1, y1 = 1050, 210, 1810, 600; X = lambda q: x0 + (x1 - x0) * (np.asarray(q) - 90) / 35; Y = lambda q: y1 - (y1 - y0) * (np.asarray(q) - .90) / .108
+    h.shade(960, 150, 1860, 1010, .5, 90); h.poly([(X(100), y0), (X(115), y0), (X(115), y1), (X(100), y1)], GOLD, .13 * E(t, 3.)); h.axes(x0, y0, x1, y1, "", "grip", a, 3); q = np.linspace(90, 125, 200); curve(h, q, M.temp_grip(q), X, Y, (T - 90) / 35 * 199, OR, 6, a, .8)
+    for k in (90, 100, 110, 120): h.text(X(k), y1 + 14, f"{k} \u00b0C", GR, 26, REG, a, "m")
+    h.text(X(107.5), y1 - 52, "the window", GOLD, 28, SEMI, E(t, 3.4), "m"); h.text(x0, 664, f"{T:.0f} \u00b0C", OR if T < 116 else (255, 90, 60), 92, BOLD, a); s = "too cold: it skates" if T < 99 else ("just right: it sticks" if T < 116 else "too hot: it blisters"); h.text(x0 + 330, 706, s, WH, 38, SEMI, a)
+    h.head(x0, 806, "A WINDOW 15 DEGREES WIDE", E(t, 4.6)); h.text(x0, 846, "1% less grip  =  about 0.3 seconds lost every lap", WH, 34, REG, E(t, 7.6)); h.text(x0, 896, "over 60 laps, 18 seconds: about what a pit stop costs", GOLD, 34, SEMI, E(t, 9.2)); h.text(x0, 956, "a modern racing slick, simplified curve", GR, 26, REG, a)
+def fling(h, t, D):
+    a = E(t, .4); cx, cy, R = 560, 500, 300; k = E(t, .8, 5.6); w = 2 * np.pi * M.TURNS * k; ph = 2 * np.pi * M.TURNS * (np.clip(t - .8, 0, 5.6) / 5.6 * 0 + np.trapezoid([E(z, .8, 5.6) for z in np.linspace(0, t, 160)], np.linspace(0, t, 160)))
+    h.shade(180, 130, 940, 880, .72, 80); c = np.linspace(0, 2 * np.pi, 160); ring = lambda r, col, wd, al, gl=0.: h.line(np.c_[cx + r * np.cos(c), cy + r * np.sin(c)], col, wd, al * a, gl); ring(R - 30, (46, 48, 54), 60, .95); ring(R, (150, 156, 164), 3, .9); ring(R - 62, (120, 126, 134), 4, .8); ring(60, (120, 126, 134), 4, .8)
+    sm = w / FPS * .5   # half a frame of real motion: at full speed the spokes become a blur, as a camera sees it
+    n = 14
+    for j in range(5):
+        for i in range(n if sm > .02 else 1): z = ph + j * 2 * np.pi / 5 + sm * i / n; al = .75 / (n * .35 if sm > .02 else 1); h.line([(cx + 64 * np.cos(z), cy + 64 * np.sin(z)), (cx + (R - 66) * np.cos(z), cy + (R - 66) * np.sin(z))], (170, 176, 184), 12, a * min(.75, al))
+    b = -.62; g = M.TREAD_G * k * k; L = 40 + 170 * k * k; u = np.array([np.cos(b), np.sin(b)]); v = np.array([-u[1], u[0]]); o = np.array([cx, cy]); h.poly([o + u * (R - 52) - v * 30, o + u * (R - 2) - v * 32, o + u * (R - 2) + v * 32, o + u * (R - 52) + v * 30], OR, a)
+    p, q = o + u * (R + 8), o + u * (R + 8 + L); h.line([p, q], OR, 8, a, .8); h.poly([q + u * 26, q - v * 18, q + v * 18], OR, a); h.line([(cx, cy), o + u * (R - 60)], GOLD, 3, .8 * a); h.text(cx + 78, cy - 34, "0.33 m", GOLD, 28, SEMI, a)
+    x = 1080; h.shade(1040, 160, 1860, 1000, .5, 90); h.head(x, 220, "THE TREAD TRIES TO LEAVE", a); h.text(x, 262, num(340 * k) + " km/h", WH, 84, BOLD, a); h.text(x, 376, f"{M.TURNS * k:.0f} turns a second", WH, 40, SEMI, a); h.text(x, 470, "speed\u00b2  \u00f7  radius  =  94.4\u00b2  \u00f7  0.33", WH, 36, REG, E(t, 3.4)); h.text(x, 524, num(g) + " g", OR, 130, BOLD, E(t, 1.2))
+    h.text(x, 706, "one gram of rubber pulls like 2.8 kg", GOLD, 38, SEMI, E(t, 7.)); h.text(x, 760, "only the bond to the carcass holds it on", WH, 34, REG, E(t, 8.4)); h.note("the wheel turns at its real speed")
+# ---- scene 11: fuel
+_tk = {}
+def fill(h, t, D):
+    """the owner's side view, with the tank drawn where it sits: behind the driver, ahead of the engine"""
+    if "ref" not in _tk or t < _tk["t"]: _tk["ref"] = None
+    _tk["t"] = t; g = cv2.cvtColor(np.clip(h.f, 0, 255).astype(np.uint8), 6)[::2, ::2]
+    if _tk["ref"] is None and t >= FILL_T0 - .02: _tk["ref"] = g[120:260, 380:520].copy()      # the air intake, followed as the camera settles
+    q = E(t, FILL_T0, .8); k = E(t, FILL_T0 + .6, 3.6)
+    if _tk["ref"] is not None and q > 0:
+        r = cv2.matchTemplate(g[90:290, 340:560], _tk["ref"], cv2.TM_CCOEFF_NORMED); _, _, _, m = cv2.minMaxLoc(r); dx, dy = (m[0] + 340 - 380) * 2, (m[1] + 90 - 120) * 2; _tk["d"] = np.array([dx, dy]) if "d" not in _tk or t < FILL_T0 + .1 else _tk["d"] * .7 + np.array([dx, dy]) * .3; d = _tk["d"]
+        P = np.float32([(742, 398), (812, 372), (884, 384), (902, 636), (728, 636), (722, 470)]) + d; yb, yt = P[:, 1].max(), P[:, 1].min(); y = yb - (yb - yt) * .96 * k; mk = np.zeros((H, W), np.uint8); cv2.fillPoly(mk, [np.int32(P)], 255); X = np.arange(int(P[:, 0].min()), int(P[:, 0].max())); s = y + 5 * np.sin(X / 26 + t * 5) * (1 - k * .7) + 3 * np.sin(X / 11 - t * 7) * (1 - k * .7)
+        lq = np.zeros((H, W), np.uint8); cv2.fillPoly(lq, [np.int32(np.r_[np.c_[X, s], [(X[-1], yb + 4), (X[0], yb + 4)]])], 255); lq &= mk; z = cv2.GaussianBlur(lq.astype(np.float32) / 255, (0, 0), 1)[..., None] * h.a * q; gl = np.linspace(1.15, .8, H)[:, None, None]; h.f[:] = h.f * (1 - .62 * z) + np.float32([40, 140, 255]) * gl * .62 * z
+        z = cv2.GaussianBlur(mk.astype(np.float32) / 255, (0, 0), 1)[..., None] * h.a * q; h.f[:] = h.f * (1 - .18 * z); h.line(np.r_[P, P[:1]], GOLD, 3, q, .8); sel = (s > yt + 8); inside = [i for i in range(len(X)) if sel[i] and 0 <= int(s[i]) < H and mk[int(s[i]), X[i]]]
+        if len(inside) > 2: h.line(np.c_[X[inside], s[inside]], (255, 214, 150), 4, q, .7)
+        e = E(t, FILL_T0 + .4, .5); p0 = np.float32([852, 372]) + d; h.line([p0, p0 + (120, -150) , p0 + (690, -150)], WH, 2, .8 * e); h.text(p0[0] + 126, p0[1] - 196, "the tank: a rubber bag behind the driver", WH, 28, SEMI, e)
+    h.shade(80, 830, 1840, 1040, .5 * E(t, FILL_T0), 60); h.text(112, 852, num(210 * k) + " litres", GOLD, 76, BOLD, q); h.text(560, 852, num(156 * k) + " kg", WH, 76, BOLD, q); h.text(112, 956, "210 L  \u00d7  0.745 kg/L  =  156 kg: about what a race took in 1991", WH, 34, REG, E(t, FILL_T0 + 3.8))
+FILL_T0 = 2.7
+def perkm(h, t, D):
+    k = E(t, 1.2, 7.4); a = E(t, .4); x0, x1, y = 160, 1760, 330; L = lambda q: x0 + (x1 - x0) * q; h.head(112, 170, "ONE RACE, NO REFUELLING", a); h.line([(x0, y), (x1, y)], GR, 6, .6 * a); h.line([(x0, y), (L(k), y)], OR, 8, a, .7)
+    for j in range(0, 6): h.line([(L(j / 6.1), y - 16), (L(j / 6.1), y + 16)], WH, 2, .6 * a); h.text(L(j / 6.1), y + 28, f"{j * 50} km", GR, 26, REG, a, "m")
+    h.dot(L(k), y, 15, WH, a, .9); h.text(x0, 440, num(305 * k) + " km", WH, 92, BOLD, a); w = 760; h.line([(980, 470), (980 + w, 470), (980 + w, 540), (980, 540), (980, 470)], GOLD, 3, a); rem = 1 - .97 * k; h.poly([(985, 475), (985 + (w - 10) * rem, 475), (985 + (w - 10) * rem, 535), (985, 535)], OR, .85 * a); h.text(980, 556, num(210 * rem) + " litres left", GOLD, 38, SEMI, a)
+    h.text(112, 690, "210 L  \u00f7  305 km", WH, 38, REG, E(t, 4.)); h.text(112, 740, "0.69 L a kilometre", OR, 84, BOLD, E(t, 5.)); h.text(112, 880, "ten times what an ordinary car drinks", GOLD, 38, SEMI, E(t, 7.4)); h.text(112, 934, "run dry on the last lap and you lose the race", WH, 34, REG, E(t, 8.8))
+_sp2 = (M.sprint(M.MASS), M.sprint(M.MASS + M.LOAD))
+def weight_v(t): e = _sp2[0]; return float(np.interp(t - 2., e[:, 0], e[:, 1]))
+def weight(h, t, D):
+    u = max(0, t - 2.); a = E(t, .4); x0, x1 = 200, 1760; L = lambda v: x0 + (x1 - x0) * (v - 200) / 100; h.shade(60, 160, 1860, 1000, .62, 110); h.head(112, 200, "FULL AGAINST EMPTY, IN REAL TIME", a)
+    for v in range(200, 301, 20): h.line([(L(v), 290), (L(v), 690)], WH, 1, .14 * a); h.text(L(v), 702, f"{v}", GR, 26, REG, a, "m")
+    for y, n, s, c, m in ((400, "EMPTY: 600 kg", _sp2[0], GOLD, "last lap"), (590, "FULL: 756 kg", _sp2[1], OR, "first lap")):
+        v = float(np.interp(u, s[:, 0], s[:, 1])); dn = u >= s[-1, 0]; h.text(x0, y - 82, n, c, 32, BOLD, a); h.text(x0 + 290, y - 78, m, GR, 28, REG, a); h.poly([(x0, y - 22), (L(v), y - 22), (L(v), y + 22), (x0, y + 22)], c, .5 * a); h.dot(L(v), y, 24, c, a, .8)
+        if dn: h.text(x1, y - 92, f"300 in {s[-1, 0]:.1f} s", c, 46, BOLD, E(u, s[-1, 0], .3), "r")
+        else: h.text(min(L(v) + 40, 1620), y - 26, f"{v:.0f}", c, 46, BOLD, a)
+    h.text(x1, 744, "km/h", GR, 26, REG, a, "r"); h.head(112, 830, "SAME ENGINE, MORE TO PUSH", E(t, 7.2)); h.text(112, 868, "acceleration  =  force \u00f7 mass:   600 \u00f7 756  =  0.79", WH, 38, REG, E(t, 7.6)); h.text(112, 924, "a full car gives away a fifth of its acceleration", GOLD, 36, SEMI, E(t, 8.8))
+def airmass(h, t, D):
+    a = E(t, .4); base = 780; h.head(112, 170, "THE HEAVIER HALF OF THE FIRE", a); S_ = .285
+    for x, n, m, c, t0, lab in ((230, "PETROL", 156, OR, 1., "156 kg"), (560, "THE CAR", 600, WH, 2.6, "600 kg"), (890, "AIR", 1909, CY, 4.2, "1,900 kg")):
+        k = E(t, t0, 2.2 if m > 700 else 1.2); hh = m * S_ * k; h.poly([(x, base - hh), (x + 210, base - hh), (x + 210, base), (x, base)], c, .42 * a); h.line([(x, base), (x, base - hh), (x + 210, base - hh), (x + 210, base)], c, 3, a * min(1, k * 4), .4); h.text(x + 105, base + 16, n, GR, 28, SEMI, E(t, t0), "m"); h.text(x + 105, base - hh - 62, lab, c, 44, BOLD, E(t, t0 + .8), "m")
+        if m > 700:
+            g = np.random.default_rng(4)
+            for j in range(70): z = g.random(3); yy = (z[1] + t * (.12 + .1 * z[2])) % 1; h.dot(x + 12 + 186 * z[0], base - 6 - (hh - 12) * yy, 3, WH, .5 * a * k, .3)
+    x = 1250; h.text(x, 500, "156 kg of petrol", WH, 36, REG, E(t, 3.4)); h.text(x, 548, "\u00d7 12.2 of air to burn it", WH, 36, REG, E(t, 4.6)); h.text(x, 604, "1,900 kg", CY, 96, BOLD, E(t, 5.8)); h.text(112, 880, "three times the weight of the car, all of it through twelve trumpets", GOLD, 38, SEMI, E(t, 7.6)); h.text(112, 934, "that is why an engine is really an air pump", WH, 34, REG, E(t, 8.8))
+# ---- scene 12: materials
+def rods(h, t, D):
+    a = E(t, 3.); x = 1130; h.shade(1090, 150, 1860, 1010, .35, 90)
+    for i, (n, sub, c, s, d, q) in enumerate((("STEEL", "strong but heavy", WH, "1,517", "7.85", 193), ("TITANIUM", "a little weaker, far lighter", GOLD, "1,250", "4.43", 282))):
+        y = 200 + i * 250; b = E(t, 3. + 2. * i); h.line([(x - 26, y), (x - 26, y + 196 * b)], RED, 3, b); h.text(x, y - 4, n, c, 36, BOLD, b, tr=3); h.text(x + 260, y + 2, sub, GR, 28, REG, b); h.text(x, y + 48, f"{s} MPa  \u00f7  {d} g/cm\u00b3", WH, 34, REG, E(t, 3.6 + 2 * i)); h.text(x, y + 96, num(q * E(t, 4. + 2 * i, 1.)), c, 92, BOLD, E(t, 4. + 2 * i))
+    h.head(x, 720, "STRENGTH FOR ITS WEIGHT", E(t, 7.4)); h.text(x, 760, "282  \u00f7  193  =  46% better", WH, 38, REG, E(t, 8.)); h.text(x, 818, "at 5,800 g every gram saved at the piston", GOLD, 32, SEMI, E(t, 9.6)); h.text(x, 860, "is 5.8 kg less pull on the rod", GOLD, 32, SEMI, E(t, 9.6))
+    b = E(t, 3.4) * (1 - E(t, D - .6, .4)); h.text(395, 966, "steel", WH, 30, SEMI, b, "m"); h.text(872, 966, "titanium", GOLD, 30, SEMI, b, "m")
+def skin(h, t, D):
+    a = E(t, .4); x0, y0, x1, y1 = 1000, 210, 1800, 620; h.shade(960, 150, 1860, 1010, .5, 90); X = lambda q: x0 + (x1 - x0) * np.asarray(q); Y = lambda q: y1 - (y1 - y0) * np.asarray(q); h.axes(x0, y0, x1, y1, "", "heat inside the piston crown, by depth", a, 3); d = np.linspace(0, 1, 240); ph = 2 * np.pi * (t * .42) ; dl = np.sqrt(M.DIFF / (np.pi * M.FIRES / 12)) * 1e3
+    w = np.exp(-d / dl) * np.cos(ph - d / dl); env = np.exp(-d / dl); h.line(np.c_[X(d), Y(.5 + .46 * env)], GR, 2, .6 * a); h.line(np.c_[X(d), Y(.5 - .46 * env)], GR, 2, .6 * a); h.line(np.c_[X(d), Y(.5 + .46 * w)], OR, 6, a, .8)
+    for q in (.25, .5, .75, 1.): h.text(X(q), y1 + 14, f"{q:g} mm", GR, 26, REG, a, "m")
+    b = E(t, 5.4); h.line([(X(.21), y0), (X(.21), y1)], GOLD, 3, b); h.text(X(.21) + 14, y0 + 6, "0.2 mm", GOLD, 40, BOLD, b)
+    x = x0; h.head(x, 716, "THE FIRE HAS NO TIME TO SOAK IN", E(t, 1.4)); h.text(x, 756, "one burn lasts 0.77 thousandths of a second", WH, 34, REG, E(t, 2.4)); h.text(x, 806, "depth  =  \u221a( 60 mm\u00b2/s  \u00d7  0.00077 s )  =  0.21 mm", WH, 34, REG, E(t, 4.)); h.text(x, 862, "0.2 mm: two sheets of paper", GOLD, 40, SEMI, E(t, 6.4)); h.text(x, 922, "then cool air and an oil jet carry the heat away", WH, 34, REG, E(t, 8.4)); h.note("shown 250 times slower than real, simplified")
+def fatigue(h, t, D):
+    u = max(0, t - .6); real = 13000 / 60 * u; f = E(t, 6., 3.2); n = real if f <= 0 else real + (1.17e6 - real) * f ** 3; a = E(t, .4); h.shade(80, 150, 1100, 1010, .5, 90); h.head(112, 200, "PULLED AND PUSHED EVERY TURN", a); h.text(112, 246, num(n), WH, 170, BOLD, a); h.text(112, 452, "turns, counted in real time" if t < 6. else "turns: one flat-out race", GR, 34, SEMI, a)
+    x0, y0, x1, y1 = 150, 560, 1040, 790; q = np.linspace(0, 1, 500); p = 2 * np.pi * (q * 2.5 + t * 1.2); lam = M.r / M.ROD; w = (np.cos(p) + lam * np.cos(2 * p)) / (1 + lam); y = (y0 + y1) / 2; h.line([(x0, y), (x1, y)], WH, 1, .4 * a); h.line(np.c_[x0 + (x1 - x0) * q, y - 95 * w], OR, 5, a, .6); h.text(x0, y0 - 44, "pull on the rod: 1.7 tonnes at every peak", GR, 27, REG, a)
+    h.text(112, 850, "13,000 turns a minute  \u00d7  90 minutes  =  1.17 million", WH, 36, REG, E(t, 6.6)); h.text(112, 906, "one scratch can grow into a crack: every part is polished and checked", GOLD, 32, SEMI, E(t, 9.))
+def grow(h, t, D):
+    a = E(t, .4); k = E(t, 1.4, 4.6); x0 = 170; L0 = 1080; h.shade(80, 150, 1860, 1010, .5, 90); h.head(112, 190, "THE EXHAUST GETS LONGER", a); h.text(112, 228, "same pipe, cold and at full power", GR, 32, REG, a)
+    for y, e, lab in ((360, 0., "cold"), (520, k, "running")):
+        x1 = x0 + L0 + 230 * e; c = np.float32([(120, 126, 134), (255, 120, 40)]); col = tuple(c[0] * (1 - e) + c[1] * e); h.poly([(x0, y - 34), (x1, y - 34), (x1, y + 34), (x0, y + 34)], col, .85 * a)
+        for d, al in ((-24, .22), (-14, .35), (22, .0)): h.line([(x0, y + d), (x1, y + d)], WH, 7, al * a)
+        h.line([(x1, y - 34), (x1, y + 34)], col, 8, a, 1.1 * e); h.text(x0 + 20, y - 18, lab, WH, 32, SEMI, a)
+    xa = x0 + L0; h.line([(xa, 300), (xa, 600)], WH, 2, .7 * a); h.line([(xa + 230 * k, 440), (xa + 230 * k, 600)], GOLD, 3, E(t, 1.6)); h.text(xa + 250, 566, f"+ {7.7 * k:.1f} mm", GOLD, 60, BOLD, E(t, 1.8)); h.text(xa + 250, 640, "growth drawn 17 times larger", GR, 24, REG, a)
+    h.text(112, 700, "growth  =  15 millionths  \u00d7  0.6 m of pipe  \u00d7  850 degrees hotter", WH, 38, REG, E(t, 3.6)); h.text(112, 752, "7.7 mm", OR, 100, BOLD, E(t, 5.)); h.text(112, 890, "bolt it down solid and it tears itself apart, so the joints are made to slide", GOLD, 34, SEMI, E(t, 7.)); h.note("example pipe")
 
 # ---------------------------------------------------------------- sound: all synthesised here
 rng = np.random.default_rng(11)
@@ -254,29 +449,41 @@ def sound(n, D):
     if n == "lift": g = np.clip((t - 1) / 7, 0, 1); g = g * g * (3 - 2 * g); y = air(D, 90, 600, .6 * g ** 1.4) + air(D, 700, 3500, .2 * g ** 2) + hits(D, [5.4], f0=48, d=.9) * .5
     if n == "corner": g = np.clip((t - 1.4) / 7, 0, 1); g = g * g * (3 - 2 * g); y = air(D, 120, 900, .25 + .4 * g) + lp(engine(6500 + 5500 * g), 2200) * .35 * np.clip(t, 0, 1)
     if n == "brake": v = np.interp(np.maximum(0, t - 1.6), BR[0][:, 0], BR[0][:, 2]) / 200; v2 = np.interp(np.maximum(0, t - 1.6), BR[1][:, 0], BR[1][:, 2]) / 200; y = air(D, 120, 900, .5 * v2) + (t > 1.6) * air(D, 900, 2600, .25 * v ** .5 * (v > 0)) + hits(D, [1.6, 1.6 + BR[0][-1, 0], 1.6 + BR[1][-1, 0]], f0=50, d=.8) * .6
+    if n in ("touch", "hyst", "window"): y = air(D, 70, 420, .45 * (.75 + .25 * np.sin(2 * np.pi * .8 * t))) + air(D, 900, 2400, .05 + .05 * np.sin(2 * np.pi * 2 * t) ** 8) + .55 * hits(D, dict(touch=[2., 4.6, 6.1], hyst=[2.4, 6.9], window=[3.4, 7.6])[n], f0=50, d=.8)
+    if n == "window": y = y + air(D, 1200, 3200, .30 * np.array([1 - M.temp_grip(window_T(x)) for x in np.arange(0, D, .02)])[np.minimum((t / .02).astype(int), int(D / .02) - 1)] / .03)
+    if n == "fling": g = np.clip((t - .8) / 5.6, 0, 1); g = g * g * (3 - 2 * g); q = 2 * np.pi * np.cumsum(M.TURNS * g) / SR; y = air(D, 90, 800, .5 * g ** 1.3) + lp(np.sin(q * 2) + .5 * np.sin(q * 5), 500) * .5 * g
+    if n == "fill": b = np.clip((t - FILL_T0 - .5) / .5, 0, 1) * np.clip((FILL_T0 + 4.4 - t) / .5, 0, 1); y = air(D, 180, 900, b * (.35 + .25 * lp(rng.normal(0, 1, N), 9) * 30)) + .7 * hits(D, [FILL_T0, FILL_T0 + 4.3], f0=[58, 44], d=.8)
+    if n == "perkm": y = lp(engine(9500 + 3300 * np.abs(((t * .42) % 1) * 2 - 1) ** 1.5), 1800) * .5 + .5 * hits(D, [5., 7.4], f0=50, d=.8)
+    if n == "weight": v = np.interp(t - 2, _sp2[0][:, 0], _sp2[0][:, 1]) / 300; y = air(D, 120, 900, .45 * v) + lp(engine(lp(9800 + 3000 * ((np.maximum(0, t - 2) / 1.9) % 1) * (t < 6.9), 40)), 2600) * .6 * np.clip((8.2 - t) / 1.6, .15, 1) + .7 * hits(D, [2., 2 + _sp2[0][-1, 0], 2 + _sp2[1][-1, 0]], f0=50, d=.7)
+    if n == "airmass": y = air(D, 120, 1100, .20 + .5 * np.clip((t - 4.2) / 2.2, 0, 1) * np.clip((9.5 - t) / 3, .4, 1)) + .7 * hits(D, [1., 2.6, 4.2, 5.8], f0=[66, 54, 44, 44], d=.8)
+    if n == "rods": y = hits(D, [3., 4., 5., 6., 7.4], f0=[52, 46, 58, 50, 44], d=.8) * .8 + lp(np.sin(2 * np.pi * 73 * t) + .4 * np.sin(2 * np.pi * 110.3 * t), 300) * .18
+    if n == "skin": y = air(D, 80, 700, .5 * np.maximum(0, np.cos(2 * np.pi * .42 * t)) ** 3) + .8 * hits(D, [k / .42 for k in range(6)], f0=46, d=.9)
+    if n == "fatigue": y = lp(engine(np.full(N, 13000.)), 1700) * .5 * np.clip(t / .8, 0, 1) * np.clip((7 - t) / 2, .22, 1) + .7 * hits(D, [9.2], f0=42, d=1.)
+    if n == "grow": g = np.clip((t - 1.4) / 4.6, 0, 1); y = air(D, 80, 900, .2 + .4 * g) + .5 * hits(D, [1.4, 2.3, 3.1, 3.7, 4.4, 5.], f0=[180, 210, 170, 230, 190, 46], d=.3, bright=.1)
     y = roomy(y); y = y / max(1e-6, np.percentile(np.abs(y), 99.7)) * .42 + hum; y = np.tanh(y * 1.1) * .8; f = np.clip(np.minimum(t / .15, (D - t) / .35), 0, 1); y *= f; return np.stack([y, .96 * y + .04 * np.roll(y, 300)], 1)
 
 RAW = dict(press=("press", 14), accel=("accel", 12), duo=("duo", 13), v12=("v12", 14), gear=("gear", 14), runup=(None, 12.8), drag=(None, 13), sankey=("142d8910", 13), wave=("511b75a7", 14), tone=("511b75a7", 12),
-    bores=("7bfe3e21", 13), power=("7bfe3e21", 14), shake=("7bfe3e21", 13), cost=("7bfe3e21", 13), lift=(None, 13), corner=("2fe9e65f", 13), brake=(None, 10))
+    bores=("7bfe3e21", 13), power=("7bfe3e21", 14), shake=("7bfe3e21", 13), cost=("7bfe3e21", 13), lift=(None, 13), corner=("2fe9e65f", 13), brake=(None, 10),
+    touch=("tyre", 12.5), hyst=("tyre2", 12), window=("tyre3", 12.5), fling=(None, 11.5), fill=(None, 8.9), perkm=(None, 11.5), weight=(None, 12), airmass=(None, 11.5),
+    rods=("rods", 13), skin=(None, 12), fatigue=(None, 12), grow=(None, 11.5))
 def base(raw, n, D, idx=None):
     src = RAW[n][0]; N = round(D * FPS); idx = range(N) if idx is None else idx
-    if n == "runup": yield from (road(max(0, i / FPS - .8), None) for i in idx); return
-    if n in ("drag", "lift", "brake"):
-        f = {"drag": drag_v, "lift": lambda t: 340 * E(t, 1., 7.), "brake": lambda t: BR[0][min(len(BR[0]) - 1, int(max(0, t - 1.6) * 240)), 2]}[n]; v = np.array([f(i / FPS) / 3.6 for i in range(N)]); q = np.cumsum(v) / FPS; yield from (road(0, (v[i], q[i])) for i in idx); return
-    if len(src) == 8 and src[0].isdigit():   # the owner's clip, far out of focus behind the figures
-        c = cv2.VideoCapture(glob.glob(f"{UP}/{src}*")[0]); a, b = {"sankey": (34.5, 39.5), "wave": (32.6, 40.), "tone": (36, 40.8), "corner": (5.6, 9.8)}.get(n, (15.8, 19.8)); c.set(1, int(a * 24)); fr = []
-        for _ in range(int((b - a) * 24) + 2):
-            ok, f = c.read()
-            if ok: fr.append(cv2.GaussianBlur(cv2.resize(f, (320, 180), interpolation=cv2.INTER_AREA), (0, 0), 4).astype(np.float32))
-        for i in idx: p = (len(fr) - 1.01) * i / N; k = int(p); yield cv2.resize(fr[k] * (1 - p + k) + fr[k + 1] * (p - k), (W, H), interpolation=cv2.INTER_CUBIC) * (.55 if src == "7bfe3e21" else .30)
+    if n in PLATE:
+        b, segs, sh = PLATE[n]; p = Play(segs, (W, H), 14); m = np.ones((H // 8, W // 8), np.float32)
+        for x0, y0, x1, y1, a in sh: q = np.zeros_like(m); cv2.rectangle(q, (x0 // 8, y0 // 8), (x1 // 8, y1 // 8), 1., -1); m *= 1 - a * cv2.GaussianBlur(q, (0, 0), 8)
+        m = cv2.resize(m, (W, H))[..., None]
+        for i in idx: k = E(i / FPS, .1, .8); yield p.frame(i) * (1 - k + k * b * m)
         return
+    if n == "runup": yield from (road(max(0, i / FPS - .8), None) for i in idx); return
+    if n in ("drag", "lift", "brake", "weight"):
+        f = {"drag": drag_v, "lift": lambda t: 340 * E(t, 1., 7.), "weight": weight_v, "brake": lambda t: BR[0][min(len(BR[0]) - 1, int(max(0, t - 1.6) * 240)), 2]}[n]; v = np.array([f(i / FPS) / 3.6 for i in range(N)]); q = np.cumsum(v) / FPS; yield from (road(0, (v[i], q[i])) for i in idx); return
     c = cv2.VideoCapture(f"{raw}/{src}.mp4")
     for i in range(max(idx) + 1):
         ok, f = c.read()
         if not ok: return
-        if i in idx: yield f
+        if i in idx: yield 255 * (f / 255.) ** (.78 if n in ('press', 'accel', 'duo', 'gear', 'rods') else .9)      # opens up the shadows of the dark steel
 def comp(n, f, t, D):
-    h = Hud(f, min(1, E(D - t, 0, .5))); globals()[n](h, t, D); r = np.random.default_rng(int(t * 24) % 97); g = r.normal(0, 1.3, (H // 2, W // 2, 1)).astype(np.float32); o = h.out().astype(np.float32) + cv2.resize(g, (W, H))[..., None]; return np.clip(o, 0, 255).astype(np.uint8)
+    h = Hud(f, min(1, E(D - t, 0, .5))); globals()[n](h, t, D); inset(h, n, t); r = np.random.default_rng(int(t * 24) % 97); g = r.normal(0, 1.3, (H // 2, W // 2, 1)).astype(np.float32); o = h.out().astype(np.float32) + cv2.resize(g, (W, H))[..., None]; return np.clip(o, 0, 255).astype(np.uint8)
 if __name__ == "__main__":
     raw, n = sys.argv[1:3]; D = RAW[n][1]; at = [float(x) for x in sys.argv[3:]]
     if at:
