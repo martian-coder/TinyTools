@@ -159,7 +159,7 @@ SCENES = {
     ],
     # ---- 15. THE DRIVER: the only part that is not machined
     15: [
-        CG("helmet", 14.5, tin=("black", 12), chapter=("13", "CHAPTER THIRTEEN", "The Driver"), chapter_x=1130, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
+        CG("helmet", 14.5, tin=("black", 12), chapter=("13", "CHAPTER THIRTEEN", "The Driver"), chapter_x=1200, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
         CG("blink", 13), CG("heart", 13), CG("pedal", 11),
     ],
     # ---- 16. BACK TOGETHER: the owner's two rebuild clips, the car in the same red with its lettering on from the first frame (livery_red.py)

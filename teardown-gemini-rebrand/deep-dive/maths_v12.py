@@ -92,7 +92,7 @@ E_DISC = (E_STOP - E_DRAG) * .60 / 2; DT = E_DISC / DISC["m"] / DISC["c"]; KETTL
 # ---- scene 14: a gear change. Fifth to sixth at 290 km/h, 50 ms against one second in an ordinary car
 SHIFT, SHIFT_ROAD = .05, 1.0; DROP = RPM * TOP[4] / TOP[5]; DOG_R = .035; F_DOG = TORQUE / DOG_R
 # ---- scene 15: the driver. Head and helmet 6.5 kg, blink 0.2 s, 170 beats a minute for 90 minutes
-HEAD, BLINK, BPM = 6.5, .2, 170.; NECK = HEAD * float(CORNER(300)); BLIND = VMAX * BLINK; BEATS = BPM * 90; PER_BEAT = RPM / BPM
+HEAD, BLINK, BPM = 6.5, .2, 170.; NECK = HEAD * 5.3; BLIND = VMAX * BLINK; BEATS = BPM * 90; PER_BEAT = RPM / BPM
 # ---- scene 17: one flying lap of our own circuit: corners joined by straights, every speed from the same car (power, drag, downforce, grip)
 CORNERS = [(980, 0, 48), (930, -330, 62), (1330, -520, 120), (1290, -900, 55), (830, -800, 150), (560, -1010, 85), (170, -760, 34), (420, -480, 110), (60, -330, 90), (-420, -520, 70), (-560, -150, 60), (-330, 0, 130)]
 def circuit(ds=2.):

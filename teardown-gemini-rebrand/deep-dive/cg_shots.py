@@ -438,8 +438,8 @@ def pair(h, t, D):
 # ---- scene 14: a gear change
 def dogs_rpm(t): return M.RPM + (M.DROP - M.RPM) * E(t, 5.6, 3.4)
 def dogs(h, t, D):
-    x = 1210; a = E(t, 2.8); ms = float(np.clip((t - 5.) / 4.6, 0, 1)) * 50; h.shade(1170, 130, 1890, 1010, .45, 90); h.head(x, 190, "FIFTH TO SIXTH, AT 290", a); h.text(x, 226, num(ms), WH, 150, BOLD, a); h.text(x + 200, 322, "thousandths of a second", GR, 34, SEMI, a)
-    h.text(x, 420, num(dogs_rpm(t) // 10 * 10) + " rpm", OR, 64, BOLD, a); s, c = ("locked in fifth: full power", WH) if t < 5. else (("the ring slides out: no drive", GOLD) if t < 6. else (("the engine slows to match", GOLD) if t < 8.6 else (("the ring slides into sixth", GOLD) if t < 9.6 else ("locked in sixth: full power", WH)))); h.text(x, 502, s, c, 38, SEMI, a)
+    x = 1210; a = E(t, 2.8); ms = float(np.clip((t - 5.) / 4.6, 0, 1)) * 50; h.shade(1170, 130, 1890, 1010, .45, 90); h.head(x, 190, "FIFTH TO SIXTH, AT 290", a); h.text(x, 226, num(ms), WH, 150, BOLD, a); h.text(x + 218, 322, "thousandths of a second", GR, 34, SEMI, a)
+    h.text(x, 420, num(round(dogs_rpm(t) / 10) * 10) + " rpm", OR, 64, BOLD, a); s, c = ("locked in fifth: full power", WH) if t < 5. else (("the ring slides out: no drive", GOLD) if t < 6. else (("the engine slows to match", GOLD) if t < 8.6 else (("the ring slides into sixth", GOLD) if t < 9.6 else ("locked in sixth: full power", WH)))); h.text(x, 502, s, c, 38, SEMI, a)
     h.head(x, 610, "THE NEXT GEAR TURNS SLOWER", E(t, 6.4)); h.text(x, 650, "13,000  \u00d7  290  \u00f7  340  =  11,090 rpm", WH, 36, REG, E(t, 7.)); h.head(x, 766, "SIX SMALL TEETH CARRY IT ALL", E(t, 10.2)); h.text(x, 806, "450 N\u00b7m  \u00f7  35 mm  =  12.9 kN", WH, 36, REG, E(t, 10.8)); h.text(x, 860, "1.3 tonnes of push", GOLD, 40, SEMI, E(t, 11.6)); h.text(x, 960, "shown 100 times slower than real; shafts slower still", GR, 24, REG, a)
 def cut(h, t, D):
     x0, y0, x1, y1 = 150, 250, 1250, 700; a = E(t, .5); X = lambda q: x0 + (x1 - x0) * (np.asarray(q) + 15) / 90; Y = lambda q: y1 - (y1 - y0) * np.asarray(q); h.axes(x0, y0, x1, y1, "", "one gear change, fifth to sixth", a, 0); q = np.linspace(-15, 75, 361)
@@ -460,8 +460,8 @@ def clutch(h, t, D):
 # ---- scene 15: the driver
 def neck_g(t): return 5.3 * E(t, 4.6, 1.1) * (1 - E(t, 8.6, .9)) - 5.3 * E(t, 10., 1.) * (1 - E(t, 13.4, .9))
 def helmet(h, t, D):
-    x = 1130; g = abs(neck_g(t)); a = E(t, 3.0); h.shade(1090, 130, 1890, 1010, .35, 90); h.head(x, 190, "A CORNER AT 300", a); h.text(x, 228, f"{g:.1f} g", OR, 150, BOLD, a); h.text(x + 340, 324, "sideways", GR, 38, SEMI, a)
-    h.text(x, 440, num(M.HEAD * g) + " kg", WH, 110, BOLD, E(t, 4.4)); h.text(x + 330, 500, "pulling at the neck", GR, 38, SEMI, E(t, 4.4)); h.head(x, 650, "WHAT A HEAD WEIGHS IN HERE", E(t, 6.)); h.text(x, 690, "5 kg of head  +  1.5 kg of helmet", WH, 38, REG, E(t, 6.6)); h.text(x, 744, "6.5 kg  \u00d7  5.3  =  35 kg", WH, 38, REG, E(t, 7.6)); h.text(x, 826, "like holding a ten-year-old child", GOLD, 36, SEMI, E(t, 9.)); h.text(x, 874, "by the side of your helmet", GOLD, 36, SEMI, E(t, 9.))
+    x = 1200; g = abs(neck_g(t)); a = E(t, 3.0); h.shade(1160, 130, 1890, 1010, .35, 90); h.head(x, 190, "A CORNER AT 300", a); h.text(x, 228, f"{g:.1f} g", OR, 150, BOLD, a); h.text(x + 392, 324, "sideways", GR, 38, SEMI, a)
+    h.text(x, 440, num(round(M.HEAD * g)) + " kg", WH, 110, BOLD, E(t, 4.4)); h.text(x + 330, 500, "pulling at the neck", GR, 38, SEMI, E(t, 4.4)); h.head(x, 650, "WHAT A HEAD WEIGHS IN HERE", E(t, 6.)); h.text(x, 690, "5 kg of head  +  1.5 kg of helmet", WH, 38, REG, E(t, 6.6)); h.text(x, 744, "6.5 kg  \u00d7  5.3  =  34 kg", WH, 38, REG, E(t, 7.6)); h.text(x, 826, "like holding a ten-year-old child", GOLD, 36, SEMI, E(t, 9.)); h.text(x, 874, "by the side of your helmet", GOLD, 36, SEMI, E(t, 9.))
 BL = (4.2, 8.4)      # when the eyes shut
 def lids(t):
     for b in BL:
@@ -494,7 +494,7 @@ def pedal(h, t, D):
 # ---- scene 17: one lap
 LEAD = 2.; _XY = LAPG["xy"]; _lo, _hi = _XY.min(0), _XY.max(0); _ms = 430 / (_hi[0] - _lo[0]); MAPP = lambda p: np.c_[1420 + (p[:, 0] - _lo[0]) * _ms, 110 + (_hi[1] - p[:, 1]) * _ms]; _MP = MAPP(np.r_[_XY, _XY[:1]])[::6]
 def lap_at(tt, k): T = LAPG["T"]; return float(np.interp(tt % T, np.r_[LAPG["t"], T], np.r_[LAPG[k], LAPG[k][:1]]))
-CAPS = [(5.2, 8.7, "THE AIR", "at 340, nearly all 820 horsepower goes into pushing it aside"), (9.0, 14.5, "BRAKES", "340 to 117 km/h in 100 metres: discs near 1,000 \u00b0C"), (17.0, 22.5, "TITANIUM RODS", "at 13,000 rpm each piston stops and starts 433 times a second"), (24.0, 29.0, "GRIP", "at 250 km/h, nearly 900 kg of air holds it down"), (36.4, 41.0, "THE DRIVER", "35 kg pulling at the neck through this bend"), (47.5, 53.0, "TYRES", "four footprints, about 18 cm\u00b2 of rubber truly touching"), (55.0, 60.5, "FIRE", "at 13,000 rpm, 1,300 power strokes every second"), (62.5, 68.0, "GEARS", f"{CHANGES} changes this lap, 50 thousandths of a second each"), (71.5, 77.5, "FUEL", f"{LAPG['L'] / 1e3 * M.PER_KM:.1f} litres burned in this one lap")]
+CAPS = [(5.2, 8.7, "THE AIR", "at 340, nearly all 820 horsepower goes into pushing it aside"), (9.0, 14.5, "BRAKES", "340 to 117 km/h in 100 metres: discs near 1,000 \u00b0C"), (17.0, 22.5, "TITANIUM RODS", "at 13,000 rpm each piston stops and starts 433 times a second"), (24.0, 29.0, "GRIP", "at 250 km/h, nearly 900 kg of air holds it down"), (36.4, 41.0, "THE DRIVER", "34 kg pulling at the neck through this bend"), (47.5, 53.0, "TYRES", "four footprints, about 18 cm\u00b2 of rubber truly touching"), (55.0, 60.5, "FIRE", "at 13,000 rpm, 1,300 power strokes every second"), (62.5, 68.0, "GEARS", f"{CHANGES} changes this lap, 50 thousandths of a second each"), (71.5, 77.5, "FUEL", f"{LAPG['L'] / 1e3 * M.PER_KM:.1f} litres burned in this one lap")]
 def lapd(h, t, D):
     tt = t - LEAD; T = LAPG["T"]; g = lambda k: lap_at(tt, k); v, rpm, gx, gy = g("v"), g("rpm"), g("gx"), g("gy"); gr = int(LAPG["gear"][int(np.searchsorted(LAPG["t"], tt % T, "right") - 1)]); rpm = v / 3.6 / M.RW * 60 / 2 / np.pi * M.GEARS[gr - 1]; a = E(t, 1.)
     h.shade(0, 700, 560, 1080, .55, 80); h.shade(1470, 700, 1920, 1080, .72, 70)
