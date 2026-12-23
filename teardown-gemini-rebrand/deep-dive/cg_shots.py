@@ -98,8 +98,8 @@ PLATE = dict(
     power=(.80, [("V2_tear", 4.4, 5.2, BAY), ("N00_fire", 0, 10.6, FULL)], [(90, 150, 1230, 1000, .5), (1300, 200, 1840, 720, .5)]),
     shake=(.80, [("N00_crank", 0, 13.2, FULL)], [(90, 200, 1830, 1000, .48)]),
     cost=(.80, [("N05_air", 0, 5.2, FULL), ("N14_journal", 0, 4.2, FULL), ("N05_valve", 0, 3.6, FULL), ("N14_fire", 2.6, 2.4, FULL)], [(90, 140, 1830, 1000, .55)]),
-    corner=(.70, [("SIDE", 0, 8., FULL), ("TRK", 0, 4.4, FULL), ("REAR", 0, 3.4, FULL)], [(240, 150, 880, 800, .4), (1040, 180, 1760, 760, .55), (90, 850, 1330, 1000, .5)]),
-    fling=(.75, [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8., FULL)], [(1020, 170, 1860, 800, .82)]), fill=(1., [("SIDE", 0, 8., FULL), ("TRK", 0, 4.4, FULL)], []),
+    corner=(.70, [("SIDE", 0, 8., FULL), ("TRK", 0, 4.4, FULL), ("REAR", 0, 3.4, FULL)], [(240, 150, 880, 800, .4), (1010, 150, 1860, 800, .88), (90, 850, 1330, 1000, .5)]),
+    fling=(.75, [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8., FULL)], [(1020, 170, 1860, 800, .82)]), fill=(1., [("SIDE", 0, 8., FULL)], []),
     perkm=(.80, [("N05_air", 0, 5.2, FULL), ("N14_fire", 0, 5., FULL), ("N05_valve", 0, 3.6, FULL)], [(90, 130, 1830, 1000, .55)]),
     airmass=(.80, [("N05_air", 1.4, 3.8, FULL), ("TOP", 0, 4.6, FULL), ("V2_tear", 4.8, 4.8, BAY)], [(90, 130, 1830, 1000, .45)]),
     skin=(.92, [("N14_fire", 0, 5., FULL), ("N14_journal", 0, 4.2, FULL), ("N14_fire", 0, 4.6, FULL)], [(960, 120, 1900, 1010, .62)]),
@@ -112,7 +112,7 @@ INSET = dict(
     duo=(30, 470, 330, "this engine, running", [("N00_fire", 0, 10.8, _cyl), ("N00_crank", 3, 3., _crank)]),
     v12=(1530, 300, 340, "the real engine", [("TOP", 0, 4.6, FULL), ("N00_fire", 0, 10.4, FULL)]),
     gear=(1484, 812, 380, "the real gears", [("N00_crank", 8.8, 4.4, _box), ("N00_diff", 0, 4.7, FULL), ("N00_crank", 7.4, 6., _box)]),
-    runup=(1480, 790, 384, "the car this drives", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8., FULL)]),
+    runup=(1520, 800, 350, "the car this drives", [("TRK", 0, 4.4, FULL), ("SIDE", 0, 8., FULL)]),
     drag=(120, 790, 400, "the shape that meets the air", [("SIDE", 0, 6., FULL), ("TRK", 0, 4.4, FULL), ("REAR", 0, 3.4, FULL)]),
     sankey=(1500, 812, 364, "the third you can use", [("N00_crank", 0, 13.2, _crank)]),
     wave=(1384, 250, 480, "the real exhaust", [("N00_fire", 0, 10.8, _pipe), ("N00_crank", 0, 3.8, _pipe)]),
@@ -321,24 +321,28 @@ def touch(h, t, D):
     a = E(t, .5); x0, y0, x1, y1 = 1010, 170, 1810, 440; magnifier(h, x0, y0, x1, y1, a, "the footprint, magnified: rubber above, road below"); contact(h, x0, y0, x1, y1, 22, 3.2 * t, a, 0)
     x = 1010; h.shade(980, 500, 1850, 1000, .45, 80); h.head(x, 540, "ALMOST NOTHING TOUCHES", E(t, 2.)); h.text(x, 580, "footprint of one tyre:  30 cm \u00d7 15 cm  =  450 cm\u00b2", WH, 34, REG, E(t, 2.8)); h.text(x, 632, "only the tips of the stones touch:  \u00d7 1%", WH, 34, REG, E(t, 4.6))
     k = 450 - 445.5 * E(t, 6., 1.8); h.text(x, 690, (num(k) if k > 20 else f"{k:.1f}") + " cm\u00b2", OR, 104, BOLD, E(t, 5.9)); h.text(x, 836, "about one postage stamp for each wheel", GOLD, 34, SEMI, E(t, 8.2)); h.text(x, 884, "that is what steers, stops and pushes the car", WH, 34, REG, E(t, 9.4))
+FADE_R = np.clip((900 - np.arange(W)) / 240., .05, 1).astype(np.float32)[None, :, None] ** 1.3      # the wheel sinks into the dark before it reaches the figures
 def hyst(h, t, D):
-    a = E(t, .4); x0, y0, x1, y1 = 880, 170, 1810, 530; magnifier(h, x0, y0, x1, y1, a, "tread sliding over the stones, pressed hardest on their front faces"); contact(h, x0, y0, x1, y1, 13, 120 - 6. * t, a, 1.5, E(t, 2.4))
+    a = E(t, .4); x0, y0, x1, y1 = 880, 170, 1810, 530; h.f *= FADE_R; magnifier(h, x0, y0, x1, y1, a, "tread sliding over the stones, pressed hardest on their front faces"); contact(h, x0, y0, x1, y1, 13, 120 - 6. * t, a, 1.5, E(t, 2.4))
     x = 880; h.shade(850, 580, 1850, 1010, .45, 80); h.head(x, 620, "RUBBER IS SLOW TO SPRING BACK", E(t, 1.6)); h.text(x, 660, "behind each stone it closes late and barely pushes", WH, 32, REG, E(t, 3.)); h.text(x, 706, "that difference in push is grip", GOLD, 34, SEMI, E(t, 4.4))
     h.text(x, 780, "3 m/s of slip  \u00f7  3 mm between stones", WH, 36, REG, E(t, 6.)); h.text(x, 832, num(1000 * E(t, 7., 1.2)) + " squeezes a second", OR, 72, BOLD, E(t, 6.9)); h.text(x, 936, "and every squeeze turns into heat", WH, 34, REG, E(t, 8.8)); h.text(x, 990, "example, shown 500 times slower than real", GR, 26, REG)
 def window_T(t): return 92 + 13 * E(t, 1.6, 3.4) + 17 * E(t, 6.4, 2.6) - 17 * E(t, 9.8, 1.6)
 def window(h, t, D):
     a = E(t, .4); T = window_T(t); x0, y0, x1, y1 = 1050, 210, 1810, 600; X = lambda q: x0 + (x1 - x0) * (np.asarray(q) - 90) / 35; Y = lambda q: y1 - (y1 - y0) * (np.asarray(q) - .90) / .108
     h.shade(960, 150, 1860, 1010, .5, 90); h.poly([(X(100), y0), (X(115), y0), (X(115), y1), (X(100), y1)], GOLD, .13 * E(t, 3.)); h.axes(x0, y0, x1, y1, "", "grip", a, 3); q = np.linspace(90, 125, 200); curve(h, q, M.temp_grip(q), X, Y, (T - 90) / 35 * 199, OR, 6, a, .8)
-    for k in (90, 100, 110, 120): h.text(X(k), y1 + 14, f"{k} \u00b0C", GR, 26, REG, a, "m")
+    for k in (90, 100, 110, 120): h.text(X(k) + (36 if k == 90 else 0), y1 + 14, f"{k} \u00b0C", GR, 26, REG, a, "m")
     h.text(X(107.5), y1 - 52, "the window", GOLD, 28, SEMI, E(t, 3.4), "m"); h.text(x0, 664, f"{T:.0f} \u00b0C", OR if T < 116 else (255, 90, 60), 92, BOLD, a); s = "too cold: it skates" if T < 99 else ("just right: it sticks" if T < 116 else "too hot: it blisters"); h.text(x0 + 330, 706, s, WH, 38, SEMI, a)
-    h.head(x0, 806, "A WINDOW 15 DEGREES WIDE", E(t, 4.6)); h.text(x0, 846, "1% less grip  =  about 0.3 seconds lost every lap", WH, 34, REG, E(t, 7.6)); h.text(x0, 896, "over 60 laps, 18 seconds: about what a pit stop costs", GOLD, 34, SEMI, E(t, 9.2)); h.text(x0, 956, "a modern racing slick, simplified curve", GR, 26, REG, a)
+    h.head(x0, 806, "A WINDOW 15 DEGREES WIDE", E(t, 4.6)); h.text(x0, 846, "1% less grip  =  about 0.3 seconds lost every lap", WH, 34, REG, E(t, 7.6)); h.text(x0, 896, "over 60 laps, 18 seconds: a whole pit stop", GOLD, 34, SEMI, E(t, 9.2)); h.text(x0, 956, "a modern racing slick, simplified curve", GR, 26, REG, a)
 def fling(h, t, D):
     a = E(t, .4); cx, cy, R = 560, 500, 300; k = E(t, .8, 5.6); w = 2 * np.pi * M.TURNS * k; ph = 2 * np.pi * M.TURNS * (np.clip(t - .8, 0, 5.6) / 5.6 * 0 + np.trapezoid([E(z, .8, 5.6) for z in np.linspace(0, t, 160)], np.linspace(0, t, 160)))
     h.shade(180, 130, 940, 880, .72, 80); c = np.linspace(0, 2 * np.pi, 160); ring = lambda r, col, wd, al, gl=0.: h.line(np.c_[cx + r * np.cos(c), cy + r * np.sin(c)], col, wd, al * a, gl); ring(R - 30, (46, 48, 54), 60, .95); ring(R, (150, 156, 164), 3, .9); ring(R - 62, (120, 126, 134), 4, .8); ring(60, (120, 126, 134), 4, .8)
     sm = w / FPS * .5   # half a frame of real motion: at full speed the spokes become a blur, as a camera sees it
-    n = 14
-    for j in range(5):
-        for i in range(n if sm > .02 else 1): z = ph + j * 2 * np.pi / 5 + sm * i / n; al = .75 / (n * .35 if sm > .02 else 1); h.line([(cx + 64 * np.cos(z), cy + 64 * np.sin(z)), (cx + (R - 66) * np.cos(z), cy + (R - 66) * np.sin(z))], (170, 176, 184), 12, a * min(.75, al))
+    n = 48; u = float(np.clip((sm - .30) / .55, 0, 1)); u = u * u * (3 - 2 * u)
+    if u < 1:
+        for j in range(5):
+            for i in range(n if sm > .02 else 1): z = ph + j * 2 * np.pi / 5 + sm * i / n; al = min(.75, .75 * 12 / max(12, sm * 150) * 12 / n * 1.6) if sm > .02 else .75; h.line([(cx + 64 * np.cos(z), cy + 64 * np.sin(z)), (cx + (R - 66) * np.cos(z), cy + (R - 66) * np.sin(z))], (170, 176, 184), 12, a * al * (1 - u))
+    if u > 0:      # five spokes at 46 turns a second: an even grey disc, as the eye sees it
+        yy, xx = np.mgrid[cy - R:cy + R, cx - R:cx + R]; d = np.hypot(xx - cx, yy - cy); al = (.42 * u * a * h.a * (62 / np.maximum(d, 62)) ** .8 * np.clip((d - 61) / 2, 0, 1) * np.clip((R - 63 - d) / 2, 0, 1))[..., None]; q = h.f[cy - R:cy + R, cx - R:cx + R]; q[:] = q * (1 - al) + 172. * al
     b = -.62; g = M.TREAD_G * k * k; L = 40 + 170 * k * k; u = np.array([np.cos(b), np.sin(b)]); v = np.array([-u[1], u[0]]); o = np.array([cx, cy]); h.poly([o + u * (R - 52) - v * 30, o + u * (R - 2) - v * 32, o + u * (R - 2) + v * 32, o + u * (R - 52) + v * 30], OR, a)
     p, q = o + u * (R + 8), o + u * (R + 8 + L); h.line([p, q], OR, 8, a, .8); h.poly([q + u * 26, q - v * 18, q + v * 18], OR, a); h.line([(cx, cy), o + u * (R - 60)], GOLD, 3, .8 * a); h.text(cx + 78, cy - 34, "0.33 m", GOLD, 28, SEMI, a)
     x = 1080; h.shade(1040, 160, 1860, 1000, .5, 90); h.head(x, 220, "THE TREAD TRIES TO LEAVE", a); h.text(x, 262, num(340 * k) + " km/h", WH, 84, BOLD, a); h.text(x, 376, f"{M.TURNS * k:.0f} turns a second", WH, 40, SEMI, a); h.text(x, 470, "speed\u00b2  \u00f7  radius  =  94.4\u00b2  \u00f7  0.33", WH, 36, REG, E(t, 3.4)); h.text(x, 524, num(g) + " g", OR, 130, BOLD, E(t, 1.2))
@@ -350,7 +354,7 @@ def fill(h, t, D):
     if "ref" not in _tk or t < _tk["t"]: _tk["ref"] = None
     _tk["t"] = t; g = cv2.cvtColor(np.clip(h.f, 0, 255).astype(np.uint8), 6)[::2, ::2]
     if _tk["ref"] is None and t >= FILL_T0 - .02: _tk["ref"] = g[120:260, 380:520].copy()      # the air intake, followed as the camera settles
-    q = E(t, FILL_T0, .8); k = E(t, FILL_T0 + .6, 3.6)
+    q = E(t, FILL_T0, .8); k = E(t, FILL_T0 + .6, 2.8)
     if _tk["ref"] is not None and q > 0:
         r = cv2.matchTemplate(g[90:290, 340:560], _tk["ref"], cv2.TM_CCOEFF_NORMED); _, _, _, m = cv2.minMaxLoc(r); dx, dy = (m[0] + 340 - 380) * 2, (m[1] + 90 - 120) * 2; _tk["d"] = np.array([dx, dy]) if "d" not in _tk or t < FILL_T0 + .1 else _tk["d"] * .7 + np.array([dx, dy]) * .3; d = _tk["d"]
         P = np.float32([(742, 398), (812, 372), (884, 384), (902, 636), (728, 636), (722, 470)]) + d; yb, yt = P[:, 1].max(), P[:, 1].min(); y = yb - (yb - yt) * .96 * k; mk = np.zeros((H, W), np.uint8); cv2.fillPoly(mk, [np.int32(P)], 255); X = np.arange(int(P[:, 0].min()), int(P[:, 0].max())); s = y + 5 * np.sin(X / 26 + t * 5) * (1 - k * .7) + 3 * np.sin(X / 11 - t * 7) * (1 - k * .7)
@@ -358,7 +362,7 @@ def fill(h, t, D):
         z = cv2.GaussianBlur(mk.astype(np.float32) / 255, (0, 0), 1)[..., None] * h.a * q; h.f[:] = h.f * (1 - .18 * z); h.line(np.r_[P, P[:1]], GOLD, 3, q, .8); sel = (s > yt + 8); inside = [i for i in range(len(X)) if sel[i] and 0 <= int(s[i]) < H and mk[int(s[i]), X[i]]]
         if len(inside) > 2: h.line(np.c_[X[inside], s[inside]], (255, 214, 150), 4, q, .7)
         e = E(t, FILL_T0 + .4, .5); p0 = np.float32([852, 372]) + d; h.line([p0, p0 + (120, -150) , p0 + (690, -150)], WH, 2, .8 * e); h.text(p0[0] + 126, p0[1] - 196, "the tank: a rubber bag behind the driver", WH, 28, SEMI, e)
-    h.shade(80, 830, 1840, 1040, .5 * E(t, FILL_T0), 60); h.text(112, 852, num(210 * k) + " litres", GOLD, 76, BOLD, q); h.text(560, 852, num(156 * k) + " kg", WH, 76, BOLD, q); h.text(112, 956, "210 L  \u00d7  0.745 kg/L  =  156 kg: about what a race took in 1991", WH, 34, REG, E(t, FILL_T0 + 3.8))
+    h.shade(80, 830, 1840, 1040, .5 * E(t, FILL_T0), 60); h.text(112, 852, num(210 * k) + " litres", GOLD, 76, BOLD, q); h.text(560, 852, num(156 * k) + " kg", WH, 76, BOLD, q); h.text(112, 956, "210 L  \u00d7  0.745 kg/L  =  156 kg: about what a race took in 1991", WH, 34, REG, E(t, FILL_T0 + 2.9))
 FILL_T0 = 2.7
 def perkm(h, t, D):
     k = E(t, 1.2, 7.4); a = E(t, .4); x0, x1, y = 160, 1760, 330; L = lambda q: x0 + (x1 - x0) * q; h.head(112, 170, "ONE RACE, NO REFUELLING", a); h.line([(x0, y), (x1, y)], GR, 6, .6 * a); h.line([(x0, y), (L(k), y)], OR, 8, a, .7)
@@ -373,7 +377,7 @@ def weight(h, t, D):
     for y, n, s, c, m in ((400, "EMPTY: 600 kg", _sp2[0], GOLD, "last lap"), (590, "FULL: 756 kg", _sp2[1], OR, "first lap")):
         v = float(np.interp(u, s[:, 0], s[:, 1])); dn = u >= s[-1, 0]; h.text(x0, y - 82, n, c, 32, BOLD, a); h.text(x0 + 290, y - 78, m, GR, 28, REG, a); h.poly([(x0, y - 22), (L(v), y - 22), (L(v), y + 22), (x0, y + 22)], c, .5 * a); h.dot(L(v), y, 24, c, a, .8)
         if dn: h.text(x1, y - 92, f"300 in {s[-1, 0]:.1f} s", c, 46, BOLD, E(u, s[-1, 0], .3), "r")
-        else: h.text(min(L(v) + 40, 1620), y - 26, f"{v:.0f}", c, 46, BOLD, a)
+        else: h.text(L(v), y - 92, f"{v:.0f}", c, 46, BOLD, a * E(u, .35, .3), "r") if L(v) > x0 + 560 else h.text(L(v) + 40, y - 26, f"{v:.0f}", c, 46, BOLD, a)
     h.text(x1, 744, "km/h", GR, 26, REG, a, "r"); h.head(112, 830, "SAME ENGINE, MORE TO PUSH", E(t, 7.2)); h.text(112, 868, "acceleration  =  force \u00f7 mass:   600 \u00f7 756  =  0.79", WH, 38, REG, E(t, 7.6)); h.text(112, 924, "a full car gives away a fifth of its acceleration", GOLD, 36, SEMI, E(t, 8.8))
 def airmass(h, t, D):
     a = E(t, .4); base = 780; h.head(112, 170, "THE HEAVIER HALF OF THE FIRE", a); S_ = .285
@@ -464,7 +468,7 @@ def sound(n, D):
 
 RAW = dict(press=("press", 14), accel=("accel", 12), duo=("duo", 13), v12=("v12", 14), gear=("gear", 14), runup=(None, 12.8), drag=(None, 13), sankey=("142d8910", 13), wave=("511b75a7", 14), tone=("511b75a7", 12),
     bores=("7bfe3e21", 13), power=("7bfe3e21", 14), shake=("7bfe3e21", 13), cost=("7bfe3e21", 13), lift=(None, 13), corner=("2fe9e65f", 13), brake=(None, 10),
-    touch=("tyre", 12.5), hyst=("tyre2", 12), window=("tyre3", 12.5), fling=(None, 11.5), fill=(None, 8.9), perkm=(None, 11.5), weight=(None, 12), airmass=(None, 11.5),
+    touch=("tyre", 12.5), hyst=("tyre2", 12), window=("tyre3", 12.5), fling=(None, 11.5), fill=(None, 8.), perkm=(None, 11.5), weight=(None, 12), airmass=(None, 11.5),
     rods=("rods", 13), skin=(None, 12), fatigue=(None, 12), grow=(None, 11.5))
 def base(raw, n, D, idx=None):
     src = RAW[n][0]; N = round(D * FPS); idx = range(N) if idx is None else idx

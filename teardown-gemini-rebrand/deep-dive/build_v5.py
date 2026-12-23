@@ -138,7 +138,7 @@ SCENES = {
     ],
     # ---- 11. FUEL: what one race drinks and weighs
     11: [
-        CG("fill", 8.9, tin=("black", 12), chapter=("09", "CHAPTER NINE", "Fuel"), chapter_x=112, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
+        CG("fill", 8.0, tin=("black", 12), chapter=("09", "CHAPTER NINE", "Fuel"), chapter_x=112, chapter_y=84, chapter_t=-0.2, chapter_hold=2.4),
         CG("perkm", 11.5), CG("weight", 12), CG("airmass", 11.5),
     ],
     # ---- 12. MATERIALS: what survives the pull and the fire
