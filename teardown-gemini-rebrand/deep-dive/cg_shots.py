@@ -497,16 +497,16 @@ def lap_at(tt, k): T = LAPG["T"]; return float(np.interp(tt % T, np.r_[LAPG["t"]
 CAPS = [(5.2, 8.7, "THE AIR", "at 340, nearly all 820 horsepower goes into pushing it aside"), (9.0, 14.5, "BRAKES", "340 to 117 km/h in 100 metres: discs near 1,000 \u00b0C"), (17.0, 22.5, "TITANIUM RODS", "at 13,000 rpm each piston stops and starts 433 times a second"), (24.0, 29.0, "GRIP", "at 250 km/h, nearly 900 kg of air holds it down"), (36.4, 41.0, "THE DRIVER", "35 kg pulling at the neck through this bend"), (47.5, 53.0, "TYRES", "four footprints, about 18 cm\u00b2 of rubber truly touching"), (55.0, 60.5, "FIRE", "at 13,000 rpm, 1,300 power strokes every second"), (62.5, 68.0, "GEARS", f"{CHANGES} changes this lap, 50 thousandths of a second each"), (71.5, 77.5, "FUEL", f"{LAPG['L'] / 1e3 * M.PER_KM:.1f} litres burned in this one lap")]
 def lapd(h, t, D):
     tt = t - LEAD; T = LAPG["T"]; g = lambda k: lap_at(tt, k); v, rpm, gx, gy = g("v"), g("rpm"), g("gx"), g("gy"); gr = int(LAPG["gear"][int(np.searchsorted(LAPG["t"], tt % T, "right") - 1)]); rpm = v / 3.6 / M.RW * 60 / 2 / np.pi * M.GEARS[gr - 1]; a = E(t, 1.)
-    h.shade(0, 700, 560, 1080, .55, 80); h.shade(1390, 640, 1920, 1080, .5, 80)
+    h.shade(0, 700, 560, 1080, .55, 80); h.shade(1470, 700, 1920, 1080, .72, 70)
     d = num(v)
     for j, ch in enumerate(d): h.text(130 + 78 * (j + 3 - len(d)), 768, ch, WH, 124, BOLD, a, "m")
-    h.text(340, 846, "km/h", GR, 36, SEMI, a); h.text(94, 912, f"GEAR {gr}", GOLD, 38, BOLD, a); h.text(260, 914, num(rpm // 50 * 50) + " rpm", WH, 34, SEMI, a)
-    for j in range(30): h.poly([(94 + j * 12, 972), (103 + j * 12, 972), (103 + j * 12, 996), (94 + j * 12, 996)], RED if j > 25 else (OR if j > 20 else WH), a * (.95 if j / 30 < (rpm - 5000) / 8100 else .13))
+    h.text(340, 846, "km/h", GR, 36, SEMI, a); h.text(94, 912, f"GEAR {gr}", GOLD, 36, BOLD, a); h.text(256, 918, num(rpm // 50 * 50) + " rpm", WH, 28, SEMI, a)
+    for j in range(30): h.poly([(94 + j * 10, 972), (101.5 + j * 10, 972), (101.5 + j * 10, 996), (94 + j * 10, 996)], RED if j > 25 else (OR if j > 20 else WH), a * (.95 if j / 30 < (rpm - 5000) / 8100 else .13))
     s = min(max(tt, 0), T); mm, ss_ = divmod(s, 60); h.text(94, 690, f"{int(mm)}:{ss_:04.1f}", WH, 48, BOLD, a * E(t, 3.2)); done = E(tt, T, .3); h.text(250, 700, "lap complete" if done else "", GOLD, 34, SEMI, done)
     h.line(_MP, WH, 5, .55 * a); p = MAPP(np.array([[g_ for g_ in (np.interp(tt % T, np.r_[LAPG["t"], T], np.r_[_XY[:, i], _XY[0, i]]) for i in (0, 1))]]))[0]; h.dot(*p, 10, RED, a, 1.); q = MAPP(_XY[:1])[0]; h.line([(q[0], q[1] - 11), (q[0], q[1] + 11)], WH, 3, a)
-    cx, cy, R = 1690, 880, 105; c = np.linspace(0, 2 * np.pi, 90)
+    cx, cy, R = 1768, 880, 92; c = np.linspace(0, 2 * np.pi, 90)
     for k in (2, 4, 6): h.line(np.c_[cx + R * k / 6 * np.cos(c), cy + R * k / 6 * np.sin(c)], WH, 1, .35 * a)
-    e = (cx + R * gy / 6, cy + R * gx / 6); h.line([(cx, cy), e], OR, 4, a, .5); h.dot(*e, 10, OR, a, .8); h.text(1540, 780, f"{np.hypot(gx, gy):.1f} g", OR, 54, BOLD, a, "r"); h.text(1540, 846, "on the driver", GR, 26, REG, a, "r"); h.text(1540, 906, f"{max(0, min(1, tt / T)) * LAPG['L'] / 1e3 * M.PER_KM:.2f} L", GOLD, 44, BOLD, a, "r"); h.text(1540, 962, "burned", GR, 26, REG, a, "r")
+    e = (cx + R * gy / 6, cy + R * gx / 6); h.line([(cx, cy), e], OR, 4, a, .5); h.dot(*e, 10, OR, a, .8); h.text(1650, 780, f"{np.hypot(gx, gy):.1f} g", OR, 54, BOLD, a, "r"); h.text(1650, 846, "on the driver", GR, 26, REG, a, "r"); h.text(1650, 906, f"{max(0, min(1, tt / T)) * LAPG['L'] / 1e3 * M.PER_KM:.2f} L", GOLD, 44, BOLD, a, "r"); h.text(1650, 962, "burned", GR, 26, REG, a, "r")
     for t0, t1, n, l in CAPS:
         q = E(t, t0, .5) * (1 - E(t, t1 - .5, .5))
         if q > 0: h.shade(60, 120, 1250, 280, .5 * q, 60); h.head(94, 160, n, q); h.text(94, 200, l, WH, 40, SEMI, q)
