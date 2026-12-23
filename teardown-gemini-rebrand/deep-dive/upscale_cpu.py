@@ -20,7 +20,7 @@ JOBS = {"N05_air": (UP + "/781db0e3*", 0, 125, (222, 128, 838, 471), 838, False)
         "TOP": (UP + "/7bfe3e21*", 368, 479, (0, 0, 1280, 720), 1280, "tyres"),
         "REAR": (UP + "/2fe9e65f*", 0, 82, (0, 0, 1280, 720), 1280, "star"),
         "WHEEL": (UP + "/7bfe3e21*", 0, 84, (0, 0, 1280, 720), 1280, "tyres"),
-        "SIDE": (UP + "/7bfe3e21*", 84, 300, (0, 0, 1280, 720), 1280, "tyres"),
+        "SIDE": (UP + "/7bfe3e21*", 84, 276, (0, 0, 1280, 720), 1280, "tyres"),
         "BLACK": (UP + "/88df56be*", 792, 969, (0, 0, 1280, 720), 1280, "tyres"),
         "RED": (UP + "/2c14fd83*", 804, 921, (0, 0, 1280, 720), 1280, "tyres"),
         "SOUND": (UP + "/511b75a7*", 752, 980, (0, 0, 1280, 720), 1280, "star")}
@@ -115,7 +115,7 @@ if __name__ == "__main__":
             ok, f = c.read()
             if not ok: break
             if clean in ("star", "tyres"): f = unstar(f)
-            if clean == "tyres": f = clean_tyres.clean(f)
+            if clean == "tyres": f = clean_tyres.clean_take(f, i) if job in ("SIDE", "WHEEL") else clean_tyres.clean(f)
             if job in ("BLACK", "RED"): f = livery_rebuild.paint(f, job, i)
             f = f[y:y + h, x:x + w]
             if clean == "journal": f = clean_journal.clean(f, i - a)

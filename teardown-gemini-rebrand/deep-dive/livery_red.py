@@ -58,6 +58,9 @@ def main(car, a, masks, b):
     pos = lambda i: cv2.perspectiveTransform(FLY[None], T[i])[0]
     for i, f in enumerate(F):
         z = f.astype(np.float32); j = min(i, len(mk) - 1); m = np.mean([mk[max(0, min(len(mk) - 1, j + d))] for d in (0,)], 0).astype(np.float32) / 255
+        if car == "BLACK" and i <= 66:   # the polished lip under the side panel stays metal: the tracker could not decide about it from frame to frame
+            K, V, _ = SIDES[car][0]; V = np.float32(V).reshape(len(K), -1); bx, by, rx = [np.interp(i, K, V[:, c]) for c in (6, 7, 4)]; q = (rx - bx) / 164; k = np.zeros((720, 1280), np.uint8)
+            cv2.fillPoly(k, [np.int32([(bx - 110, by - 6), (bx - 30 * q, by + 2), (bx + 34 * q, by + 58), (bx + 60 * q, by + 66), (bx + 60 * q, by + 130), (bx - 110, by + 130)])], 1); m = m * (1 - cv2.GaussianBlur(k.astype(np.float32), (0, 0), 1.5))
         g = cv2.resize(cv2.cvtColor(f, 6), (1280, 720), interpolation=cv2.INTER_AREA).astype(np.float32) / 255; m = np.clip(cv2.ximgproc.guidedFilter(g, m, 4, 1e-3) if hasattr(cv2, "ximgproc") else cv2.GaussianBlur(m, (0, 0), .8), 0, 1); m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
         if car == "BLACK":
             if i < 72: z = refloor(z)
