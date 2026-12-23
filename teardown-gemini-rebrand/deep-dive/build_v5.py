@@ -148,7 +148,7 @@ SCENES = {
     ],
     # ---- 13. BACK TOGETHER: the owner's two rebuild clips, the car in the same red with its lettering on from the first frame (livery_red.py)
     13: [
-        C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("11", "CHAPTER ELEVEN", "Back Together"), chapter_x=112, chapter_y=84, chapter_t=0.1, chapter_hold=2.7),
+        C(BLACK, 0.00, 7.38, tin=("black", 12), chapter=("11", "CHAPTER ELEVEN", "Back Together"), chapter_x=112, chapter_y=868, chapter_t=0.1, chapter_hold=2.7),
         C(REDC, 0.00, 4.88, tin=("fade", 14)),
     ],
 }

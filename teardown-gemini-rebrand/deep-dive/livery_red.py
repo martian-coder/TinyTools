@@ -9,7 +9,7 @@ SIDES = {"BLACK": [([0, 24, 40, 56, 66], [[(305,378),(470,408),(476,440),(312,41
          "RED": []}
 FLY = np.float32([(652,190),(790,184),(778,218),(656,229)]); FLY_AT = 48       # on the lifted body, frame 48; carried by the body's own movement
 LAND = np.float32([(664,426),(806,400),(805,440),(665,464)])                   # once closed
-LUT_X = [0, 30, 70, 120, 180, 230, 255]; LUT = np.float32([[np.interp(v, LUT_X, c) for c in ([0, 8, 14, 24, 62, 150, 205], [0, 5, 10, 20, 58, 150, 210], [0, 52, 118, 178, 226, 247, 255])] for v in range(256)])
+LUT_X = [0, 30, 70, 120, 180, 230, 255]; LUT = np.float32([[np.interp(v, LUT_X, c) for c in ([0, 10, 21, 35, 82, 168, 214], [0, 7, 17, 31, 80, 168, 218], [0, 52, 118, 178, 226, 247, 255])] for v in range(256)])
 _w = None
 def word():
     global _w
