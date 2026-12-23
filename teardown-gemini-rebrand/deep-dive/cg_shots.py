@@ -422,8 +422,8 @@ def disc_T(t, cam):      # the same curve as window.DISCF in cg.html
     b, T0, dT = (1.6, 560, 440) if cam == 2 else (4.2, 460, 500); u = float(np.clip((t - b) / 2.09, 0, 1)); Tp = T0 + dT * u * (2 - u); return Tp if t < b + 2.09 else T0 + dT * np.exp(-(t - b - 2.09) / 9.5)
 def disc(h, t, D):
     x = 1090; u = max(0, t - 4.2); S = M.STOP; i = min(len(S) - 1, int(u * 480)); a = E(t, 3.0); h.shade(1040, 130, 1880, 1010, .35, 90); h.head(x, 190, "340 TO 80, IN REAL TIME", a)
-    h.text(x, 230, num(S[i, 2]), WH, 150, BOLD, a); h.text(x + 290, 326, "km/h", GR, 42, SEMI, a); h.text(x + 440, 262, num(S[i, 1]) + " m", WH, 52, BOLD, a); h.text(x + 440, 326, f"{min(u, S[-1, 0]):.1f} s", GR, 42, SEMI, a)
-    h.text(x + 610, 262, f"{(S[i, 3] if 0 < u < S[-1, 0] else 0):.1f} g", OR, 52, BOLD, a); h.text(x + 610, 326, "braking", GR, 32, REG, a)
+    h.text(x, 230, num(S[i, 2]), WH, 150, BOLD, a); h.text(x + 306, 330, "km/h", GR, 36, SEMI, a); h.text(x + 456, 262, num(S[i, 1]) + " m", WH, 52, BOLD, a); h.text(x + 456, 330, f"{min(u, S[-1, 0]):.1f} s", GR, 36, SEMI, a)
+    h.text(x + 640, 262, f"{(S[i, 3] if 0 < u < S[-1, 0] else 0):.1f} g", OR, 52, BOLD, a); h.text(x + 640, 332, "braking", GR, 32, REG, a)
     h.head(x, 470, "SPEED TURNED INTO HEAT", E(t, 7.)); h.text(x, 510, "\u00bd  \u00d7  600 kg  \u00d7  ( 94.4\u00b2  \u2212  22.2\u00b2 )", WH, 38, REG, E(t, 7.6)); h.text(x, 566, "2.5 million joules", OR, 72, BOLD, E(t, 8.4)); h.text(x, 680, "\u00f7  2.1 s  =  1.2 megawatts", WH, 38, REG, E(t, 9.6)); h.text(x, 734, "twice the power of the engine", GOLD, 38, SEMI, E(t, 10.4)); h.text(x, 826, "it would boil 7.5 litres of cold water", WH, 34, REG, E(t, 11.6)); h.text(x, 960, "the disc turns 60 times slower than real", GR, 24, REG, a)
 def disc2(h, t, D):
     x0, y0, x1, y1 = 1110, 210, 1810, 590; a = E(t, .5); h.shade(1060, 140, 1890, 1010, .5, 90); X = lambda q: x0 + (x1 - x0) * np.asarray(q) / 13; Y = lambda q: y1 - (y1 - y0) * (np.asarray(q) - 200) / 950; h.poly([(x0, Y(1000)), (x1, Y(1000)), (x1, Y(400)), (x0, Y(400))], GOLD, .10 * E(t, 4.4)); h.axes(x0, y0, x1, y1, "", "temperature of the rubbing face", a, 0)
@@ -431,7 +431,7 @@ def disc2(h, t, D):
     q = np.linspace(0, 13, 312); curve(h, q[:int(max(2, t * 24))], np.array([disc_T(z, 2) for z in q[:int(max(2, t * 24))]]), X, Y, 10 ** 6, OR, 6, a, .8); h.text(x1, y0 - 58, f"{disc_T(t, 2):,.0f} \u00b0C", OR, 56, BOLD, a, "r"); h.text(X(6.6), Y(660), "carbon grips best in here", GOLD, 28, SEMI, E(t, 5.2))
     x = x0; h.head(x, 680, "ONE STOP, ONE FRONT DISC", E(t, 2.6)); h.text(x, 720, "0.67 MJ  \u00f7  ( 1.3 kg  \u00d7  1.7 kJ/kg\u00b7K )", WH, 36, REG, E(t, 3.2)); h.text(x, 772, "300 \u00b0C hotter in two seconds", OR, 48, BOLD, E(t, 4.)); h.text(x, 848, "right at the surface it runs hotter still", WH, 34, REG, E(t, 6.4)); h.text(x, 900, "cold carbon hardly bites at all", WH, 34, REG, E(t, 8.4)); h.text(x, 960, "the disc turns 60 times slower than real", GR, 24, REG, a)
 def pair(h, t, D):
-    h.shade(200, 740, 1720, 1080, .55, 70); h.head(112, 110, "THE SAME DISC, TWO MATERIALS", E(t, .6))
+    h.shade(200, 740, 1720, 1080, .55, 70); h.head(112, 62, "THE SAME DISC, TWO MATERIALS", E(t, .6))
     for x, n, kg, T, c, t0 in ((620, "CARBON", M.DISC["m"], "still works at 1,000 \u00b0C", GOLD, 1.4), (1300, "STEEL", M.STEEL_DISC, "loses its bite above about 650 \u00b0C", WH, 2.4)):
         a = E(t, t0); h.text(x, 742, n, c, 34, BOLD, a, "m", 0); h.text(x, 782, f"{kg * E(t, t0 + .3, 1.):.1f} kg", c, 88, BOLD, a, "m"); h.text(x, 896, T, WH, 32, REG, E(t, 6.6), "m")
     h.text(960, 960, "four times lighter, on a part that has to spin and stop with the wheel", GOLD, 36, SEMI, E(t, 8.6), "m")
@@ -485,7 +485,7 @@ def heart(h, t, D):
     h.head(112, 780, "BETWEEN TWO HEARTBEATS", E(t, 5.)); h.text(112, 820, "13,000  \u00f7  170  =  76 turns of the engine", WH, 42, REG, E(t, 5.6)); h.text(112, 880, "459 power strokes for every beat of the heart", GOLD, 40, SEMI, E(t, 7.4)); h.text(112, 940, "the cockpit is close to 50 \u00b0C: up to three litres are lost as sweat", WH, 34, REG, E(t, 9.4))
 LAPS = round(M.RACE * 1000 / LAPG["L"])
 def pedal(h, t, D):
-    n = STOPS * LAPS; h.shade(60, 120, 1860, 1010, .55, 110); a = E(t, .4); h.head(112, 170, "ONE LEG, NO HELP FROM THE ENGINE", a); h.text(112, 210, "100 kg", WH, 150, BOLD, a); h.text(660, 306, "on the pedal, every heavy stop", GR, 40, SEMI, a); u = float(np.clip((t - 2.) / 5., 0, 1)); m = int(n * u ** 1.6); cols = LAPS; dx = 1690 / cols; al = E(t, 1.4)
+    n = STOPS * LAPS; h.shade(0, 60, 1920, 1080, .78, 110); a = E(t, .4); h.head(112, 170, "ONE LEG, NO HELP FROM THE ENGINE", a); h.text(112, 210, "100 kg", WH, 150, BOLD, a); h.text(660, 306, "on the pedal, every heavy stop", GR, 40, SEMI, a); u = float(np.clip((t - 2.) / 5., 0, 1)); m = int(n * u ** 1.6); cols = LAPS; dx = 1690 / cols; al = E(t, 1.4)
     for i in range(n):
         x, y = 124 + (i // STOPS) * dx, 440 + (i % STOPS) * 30
         if i < m: h.dot(x, y, 8.5, OR if i % STOPS else GOLD, .95 * al)
